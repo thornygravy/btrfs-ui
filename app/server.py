@@ -170,7 +170,8 @@ def create_app(cfg=None):
             timezone=clock.zone() if authenticated else None,
             schedules=app.scheduler.store.enabled if authenticated else None,
             webhook=app.notifier.host if authenticated else None,
-            webhookScrubOk=app.notifier.scrub_ok if authenticated else None,
+            webhookEvents=app.notifier.events() if authenticated else None,
+            webhookReason=app.notifier.reason if authenticated else None,
         )
 
     @app.post("/api/login")
@@ -533,6 +534,12 @@ def create_app(cfg=None):
         except NotifyError as e:
             raise ApiError(str(e), 502)
         return jsonify(ok=True)
+
+    @app.put("/api/notifications")
+    @mutating
+    def notifications_save():
+        notifier.save(body().get("events"))
+        return jsonify(events=notifier.events())
 
     @app.get("/api/schedules")
     def schedules_list():

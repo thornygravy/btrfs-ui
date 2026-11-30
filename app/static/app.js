@@ -977,12 +977,37 @@ function viewSettings(root) {
     test.disabled = false;
   } }, 'Test');
 
+  // What can be switched on or off. The ids are the "event" field of the message.
+  const messages = [
+    ['scrub_errors', 'Scrub Errors', 'When a scrub finishes with errors'],
+    ['schedule_failed', 'Schedule Failures', 'When a scheduled snapshot, scrub, balance or trim fails'],
+    ['scrub_ok', 'Clean Scrubs', 'When a scrub finishes with no errors'],
+  ];
+  const lockedWhy = sess.readonly ? 'These cannot be changed in read-only mode.' : sess.webhookReason;
+
+  const wanted = kv(messages.map(([id, label, text]) => {
+    const box = h('input', { type: 'checkbox', checked: !!(sess.webhookEvents || {})[id], disabled: !!lockedWhy });
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      try {
+        const saved = await api('PUT', '/api/notifications', { events: { [id]: box.checked } });
+        sess.webhookEvents = saved.events;
+        flash('Saved');
+      } catch (e) {
+        box.checked = !box.checked;
+        flash(e.message, true);
+      }
+      box.disabled = false;
+    });
+    return [label, h('label', { class: 'check' }, box, text)];
+  }));
+
   const notifications = sess.webhook
     ? [
-      h('p', null,
-        `Messages go to ${sess.webhook} when a scrub finds errors or a scheduled snapshot, scrub, balance or trim fails` +
-        (sess.webhookScrubOk ? ', and when a scrub finishes cleanly.' : '.')),
-      h('div', { class: 'row first' }, test),
+      h('p', null, `Messages go to ${sess.webhook}.`),
+      wanted,
+      lockedWhy ? h('p', { class: 'muted' }, lockedWhy) : null,
+      h('div', { class: 'row' }, test),
     ]
     : [h('p', null, 'Not set up. Set ', h('span', { class: 'mono' }, 'BTRFS_UI_WEBHOOK_URL'),
       ' in the compose file to get a message when a scrub finds errors or a schedule fails.')];

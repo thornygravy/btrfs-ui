@@ -174,38 +174,55 @@ on a schedule, use one or the other so you do not get doubles.
 
 ### Notifications
 
-Set `BTRFS_UI_WEBHOOK_URL` and btrfs-ui sends a small JSON message to that address when a
-scrub finishes with errors, or when a scheduled snapshot, scrub, balance or trim fails. It looks at
-`btrfs scrub status` once a minute, so a scrub started by hand, by a schedule or by cron
-is covered. Add `BTRFS_UI_WEBHOOK_SCRUB_OK=1` to hear about clean scrubs too.
-**Settings → Notifications** has a button that sends a test message.
+Set `BTRFS_UI_WEBHOOK_URL` and btrfs-ui sends a small JSON message to that address when
+something needs attention. It looks at `btrfs scrub status` once a minute, so a scrub started
+by hand, by a schedule or by cron is covered. **Settings → Notifications** has a tick box for
+each kind of message and a button that sends a test message. Your choices are saved in the
+`/data` volume.
+
+| Tick box | `event` | Sent when | Default |
+|---|---|---|---|
+| Scrub Errors | `scrub_errors` | a scrub finishes with errors | on |
+| Schedule Failures | `schedule_failed` | a scheduled snapshot, scrub, balance or trim fails | on |
+| Clean Scrubs | `scrub_ok` | a scrub finishes with no errors | off |
+| – | `test` | you press Test | always |
+
+Every message has the same four fields, and `filesystem` is the name of the filesystem it
+is about:
 
 ```json
-{"event": "scrub_errors", "title": "Scrub found errors on tank", "message": "...", "filesystem": "tank"}
+{"event": "scrub_errors", "title": "Scrub found errors on tank", "message": "The scrub on tank finished with errors: csum=3 (corrected 3, uncorrectable 0, unverified 0).", "filesystem": "tank"}
+{"event": "schedule_failed", "title": "Snapshot of @data failed on tank", "message": "cannot snapshot '/mnt/tank/@data': No space left on device", "filesystem": "tank"}
+{"event": "scrub_ok", "title": "Scrub finished on tank", "message": "The scrub on tank finished with no errors.", "filesystem": "tank"}
+{"event": "test", "title": "btrfs-ui test message", "message": "If you can read this, notifications from btrfs-ui work.", "filesystem": null}
 ```
-
-`event` is `scrub_errors`, `schedule_failed`, `scrub_ok` or `test`.
 
 For Home Assistant, create an automation with a webhook trigger and a notify action.
 The webhook ID is the only secret, so make it long and random:
 
 ```yaml
 alias: btrfs-ui
-trigger:
-  - platform: webhook
+triggers:
+  - trigger: webhook
     webhook_id: btrfs-ui-change-this-to-something-long
-action:
-  - service: notify.mobile_app_your_phone
+    allowed_methods:
+      - POST
+    local_only: true
+actions:
+  - action: notify.mobile_app_your_phone
     data:
       title: "{{ trigger.json.title }}"
       message: "{{ trigger.json.message }}"
 ```
 
+To treat the messages differently, check `trigger.json.event` in a condition. `local_only`
+keeps the webhook closed to the internet, which is fine because btrfs-ui reaches it from your
+local network.
+
 Then set `BTRFS_UI_WEBHOOK_URL=http://192.168.1.10:8123/api/webhook/btrfs-ui-change-this-to-something-long`
 (your Home Assistant address). Use an IP address or a DNS name the container can
 resolve: `localhost` is the container itself, and `.local` names often do not work
-inside Docker. Newer Home Assistant versions write `trigger: webhook` instead of
-`platform: webhook`.
+inside Docker.
 
 Only the host is ever shown in the UI, and the address is never written to the logs. A
 scrub that finishes while the container is down is not reported.

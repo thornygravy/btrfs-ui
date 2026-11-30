@@ -274,3 +274,137 @@ def test_manual_runs_and_good_runs_are_not_reported(client, srunner):
     rule["source"] = "gone"
     s.run_now(rule["id"])                              # fails, but someone is watching
     assert events == []
+
+
+# ---- choosing which messages to get ----------------------------------------------------------
+
+def notifier(tmp_path, **env):
+    return notify.Notifier(Config({"BTRFS_UI_WEBHOOK_URL": URL, "BTRFS_UI_DATA_DIR": str(tmp_path), **env}), None)
+
+
+def test_errors_and_failures_are_on_and_clean_scrubs_off_until_chosen(tmp_path):
+    assert notifier(tmp_path).events() == {"scrub_errors": True, "schedule_failed": True, "scrub_ok": False}
+    assert notifier(tmp_path, BTRFS_UI_WEBHOOK_SCRUB_OK="1").events()["scrub_ok"] is True
+
+
+def test_a_choice_is_kept_and_beats_the_environment(tmp_path):
+    n = notifier(tmp_path, BTRFS_UI_WEBHOOK_SCRUB_OK="1")
+    n.save({"scrub_ok": False, "schedule_failed": False})
+    again = notifier(tmp_path, BTRFS_UI_WEBHOOK_SCRUB_OK="1")
+    assert again.events() == {"scrub_errors": True, "schedule_failed": False, "scrub_ok": False}
+    assert json.loads((tmp_path / "notifications.json").read_text())["events"] == {
+        "scrub_ok": False, "schedule_failed": False}
+
+
+def test_saving_changes_only_what_was_given(tmp_path):
+    n = notifier(tmp_path)
+    n.save({"scrub_ok": True})
+    n.save({"scrub_errors": False})
+    assert notifier(tmp_path).events() == {"scrub_errors": False, "schedule_failed": True, "scrub_ok": True}
+
+
+class InlineThread:
+    """Runs the job at once, and counts how many were started."""
+    started = 0
+
+    def __init__(self, target, **kw):
+        self.target = target
+
+    def start(self):
+        InlineThread.started += 1
+        self.target()
+
+
+def test_a_switched_off_message_is_not_sent(tmp_path, monkeypatch):
+    monkeypatch.setattr(notify.threading, "Thread", InlineThread)
+    InlineThread.started = 0
+    n = notifier(tmp_path)
+    sent = []
+    n._post = lambda url, payload: sent.append(payload["event"])
+    n.save({"schedule_failed": False})
+    n.notify("schedule_failed", "t", "m")
+    n.notify("scrub_errors", "t", "m")
+    n.notify("scrub_ok", "t", "m")
+    assert sent == ["scrub_errors"] and InlineThread.started == 1
+    n.save({"scrub_ok": True})
+    n.notify("scrub_ok", "t", "m")
+    assert sent == ["scrub_errors", "scrub_ok"]
+
+
+def test_the_test_message_ignores_the_choices(tmp_path):
+    n = notifier(tmp_path)
+    n.save({"scrub_errors": False, "schedule_failed": False, "scrub_ok": False})
+    sent = []
+    n._post = lambda url, payload: sent.append(payload["event"])
+    n.send("test", "t", "m")
+    assert sent == ["test"] and n.wants("test")
+
+
+def test_a_clean_scrub_follows_the_choice(tmp_path):
+    w = Watch(BTRFS_UI_DATA_DIR=str(tmp_path))
+    w.n.save({"scrub_ok": True})
+    w.look(scrub("running", errors=None))
+    w.look(scrub("finished"))
+    assert [e[0] for e in w.events] == ["scrub_ok"]
+
+
+def test_nothing_can_be_saved_without_a_data_folder(tmp_path):
+    n = notifier(tmp_path / "missing")
+    assert "Mount a folder" in n.reason
+    with pytest.raises(notify.ApiError):
+        n.save({"scrub_ok": True})
+    assert n.events()["scrub_ok"] is False and not (tmp_path / "missing").exists()
+
+
+def test_a_file_that_cannot_be_read_is_left_alone(tmp_path):
+    (tmp_path / "notifications.json").write_text("{not json")
+    n = notifier(tmp_path)
+    assert "could not be read" in n.reason
+    with pytest.raises(notify.ApiError):
+        n.save({"scrub_ok": True})
+    assert (tmp_path / "notifications.json").read_text() == "{not json"
+    assert n.events() == {"scrub_errors": True, "schedule_failed": True, "scrub_ok": False}
+
+
+def test_notification_settings_endpoint(pool, tmp_path):
+    c = make_client(pool, BTRFS_UI_WEBHOOK_URL=URL, BTRFS_UI_DATA_DIR=str(tmp_path))
+    s = c.get("/api/session").get_json()
+    assert s["webhookEvents"] == {"scrub_errors": True, "schedule_failed": True, "scrub_ok": False}
+    assert s["webhookReason"] is None
+    r = c.put("/api/notifications", json={"events": {"scrub_ok": True}}, headers=H)
+    assert r.status_code == 200 and r.get_json()["events"]["scrub_ok"] is True
+    assert c.get("/api/session").get_json()["webhookEvents"]["scrub_ok"] is True
+
+
+@pytest.mark.parametrize("payload,text", [
+    ({}, "Missing"),
+    ({"events": {}}, "Missing"),
+    ({"events": {"nonsense": True}}, "Unknown notification 'nonsense'"),
+    ({"events": {"test": False}}, "Unknown notification 'test'"),
+    ({"events": {"scrub_ok": "yes"}}, "must be true or false"),
+    ({"events": {"scrub_ok": 1}}, "must be true or false"),
+])
+def test_notification_settings_are_checked(pool, tmp_path, payload, text):
+    c = make_client(pool, BTRFS_UI_WEBHOOK_URL=URL, BTRFS_UI_DATA_DIR=str(tmp_path))
+    r = c.put("/api/notifications", json=payload, headers=H)
+    assert r.status_code == 400 and text in r.get_json()["error"]
+    assert not (tmp_path / "notifications.json").exists()
+
+
+def test_notification_settings_need_a_data_folder(pool, tmp_path):
+    c = make_client(pool, BTRFS_UI_WEBHOOK_URL=URL, BTRFS_UI_DATA_DIR=str(tmp_path / "missing"))
+    assert "Mount a folder" in c.get("/api/session").get_json()["webhookReason"]
+    r = c.put("/api/notifications", json={"events": {"scrub_ok": True}}, headers=H)
+    assert r.status_code == 400 and "Mount a folder" in r.get_json()["error"]
+
+
+def test_notification_settings_are_locked_in_read_only_mode(pool, tmp_path):
+    c = make_client(pool, BTRFS_UI_WEBHOOK_URL=URL, BTRFS_UI_DATA_DIR=str(tmp_path), BTRFS_UI_READONLY="1")
+    assert c.put("/api/notifications", json={"events": {"scrub_ok": True}}, headers=H).status_code == 403
+
+
+def test_notification_settings_need_a_signed_in_user(pool, tmp_path):
+    c = make_client(pool, BTRFS_UI_AUTH="on", BTRFS_UI_PASSWORD="s3cret", BTRFS_UI_WEBHOOK_URL=URL,
+                    BTRFS_UI_DATA_DIR=str(tmp_path))
+    assert c.put("/api/notifications", json={"events": {"scrub_ok": True}}, headers=H).status_code == 401
+    assert c.get("/api/session").get_json()["webhookEvents"] is None
