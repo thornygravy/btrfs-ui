@@ -118,6 +118,16 @@ def test_scrub_running():
     assert s["progress"] == 5.06
 
 
+def test_scrub_time_left():
+    assert btrfs.scrub_summary(fixture("scrub_running.txt"))["time_left"] == 93  # 0:01:33
+    long = "Status:           running\nTime left:        12:05:09\n"
+    assert btrfs.scrub_summary(long)["time_left"] == 12 * 3600 + 5 * 60 + 9
+    # no line, or something that is not a clock: no number
+    assert btrfs.scrub_summary("Status:           running\n")["time_left"] is None
+    assert btrfs.scrub_summary("Status:           running\nTime left:        unknown\n")["time_left"] is None
+    assert btrfs.scrub_summary(fixture("scrub_status.txt"))["time_left"] is None
+
+
 def test_scrub_progress_is_only_given_when_btrfs_gives_it():
     assert btrfs.scrub_summary("UUID:  x\nScrub started:    Sat Nov 14 11:30:26 2026\nStatus:           running\n")["progress"] is None
     assert btrfs.scrub_summary(fixture("scrub_status.txt"))["progress"] is None  # no line once it is finished

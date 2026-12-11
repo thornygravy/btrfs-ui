@@ -201,18 +201,21 @@ def parse_pairs(text):
 
 _PERCENT = re.compile(r"\((\d+(?:\.\d+)?)%\)")
 _LEFT = re.compile(r"(\d+(?:\.\d+)?)%\s+left")
+_CLOCK = re.compile(r"^(\d+):(\d{2}):(\d{2})$")
 
 
 def scrub_summary(text):
     pairs = parse_pairs(text)
     status = next((v for k, v in pairs if k == "Status"), None)
     done = _PERCENT.search(next((v for k, v in pairs if k == "Bytes scrubbed"), ""))
+    left = _CLOCK.match(next((v for k, v in pairs if k == "Time left"), "").strip())
     return {
         "text": text.strip(),
         "pairs": pairs,
         "running": status == "running",
         "status": status or ("never run" if "no stats available" in text else "unknown"),
         "progress": float(done.group(1)) if done else None,  # percent, as far as btrfs says
+        "time_left": int(left.group(1)) * 3600 + int(left.group(2)) * 60 + int(left.group(3)) if left else None,
     }
 
 

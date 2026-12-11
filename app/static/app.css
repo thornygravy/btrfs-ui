@@ -18,6 +18,7 @@
   --warn-soft: light-dark(#fcf1de, #362b15);
   --busy: light-dark(#15803d, #22b9a7);        /* a scrub or balance that is under way */
   --busy-fg: light-dark(#f4f5f7, #0e1113);
+  --track: light-dark(#d5dae1, #0b0e10);          /* the empty part of a scrub / balance bar */
   --ok: light-dark(#15803d, #52c47f);
   --ok-soft: light-dark(#e5f5ea, #153322);
   --shadow: 0 1px 2px light-dark(rgba(16, 24, 40, 0.20), transparent);
@@ -230,9 +231,10 @@ dl.kv dd { margin: 0; word-break: break-word; }
 :root[data-motion=off] *, :root[data-motion=off] *::before, :root[data-motion=off] *::after {
   animation: none !important; transition: none !important;
 }
-.progress { display: flex; align-items: center; gap: 0.7143rem; margin-top: 0.5714rem; max-width: 28.5714rem; }
-.progress .bar { flex: 1; height: 0.7143rem; }
-.progress span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 2.8571rem; }
+.progress { display: flex; align-items: center; gap: 0.7143rem; margin-top: 0.5714rem; max-width: 34.2857rem; }
+.progress .bar { flex: 1; height: 0.7143rem; background: var(--track); }
+.progress .pct { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 2.8571rem; }
+.progress .left { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .statusline { display: flex; align-items: center; gap: 0.7143rem; flex-wrap: wrap; margin-bottom: 0.5714rem; }
 .statusline .progress { flex: 1; margin-top: 0; min-width: 11.4286rem; }
 button.link.status-toggle { padding: 0; font: inherit; text-decoration: underline; }

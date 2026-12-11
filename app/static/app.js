@@ -116,9 +116,25 @@ function bar(pct, extra) {
 }
 
 // A bar and its percentage, for a scrub or balance that is under way.
-function progressBar(pct, moving = true) {
+// seconds -> "2h 14m", "1m 35s", "42s"
+function fmtLeft(sec) {
+  if (sec == null || sec <= 0) return null;
+  const hr = Math.floor(sec / 3600), min = Math.floor(sec % 3600 / 60);
+  if (hr) return `${hr}h ${min}m`;
+  return min ? `${min}m ${sec % 60}s` : `${sec}s`;
+}
+
+function progressBar(pct, moving = true, secondsLeft = null) {
+  const left = fmtLeft(secondsLeft);
   return h('div', { class: 'progress' }, bar(pct, 'busy-bar' + (moving ? ' moving' : '')),
-    h('span', null, Math.floor(pct) + '%'));
+    h('span', { class: 'pct' }, Math.floor(pct) + '%'),
+    left ? h('span', { class: 'left' }, left + ' left') : null);
+}
+
+// the word shown on a status badge: Running, Idle, Finished ...
+function stateLabel(word) {
+  if (word === 'none' || word === 'not running') return 'Idle';
+  return word ? word[0].toUpperCase() + word.slice(1) : word;
 }
 
 function badge(text, kind) {
@@ -297,15 +313,15 @@ async function viewOverview(root) {
     const rows = scrub.pairs.filter(([k]) => k !== 'Status').map(([k, v]) => [k, fmtScrubValue(v)]);
     status.classList.toggle('busy', busy);
     status.replaceChildren(...[h('h2', null, 'Status'), kv([
-      ['Scrub', h('div', null, badge(scrub.status, stateKind(scrub.status)), ' ',
+      ['Scrub', h('div', null, badge(stateLabel(scrub.status), stateKind(scrub.status)), ' ',
         rows.length ? h('button', {
           class: 'link status-toggle', 'aria-expanded': String(showDetails),
           onclick: () => { showDetails = !showDetails; drawStatus(...latest); },
         }, showDetails ? 'hide details' : 'details') : null,
-        scrub.running && scrub.progress != null ? progressBar(scrub.progress) : null,
+        scrub.running && scrub.progress != null ? progressBar(scrub.progress, true, scrub.time_left) : null,
         scrub.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null)],
       ['Balance', h('div', null,
-        badge(balance.state === 'none' ? 'not running' : balance.state, stateKind(balance.state)),
+        badge(stateLabel(balance.state), stateKind(balance.state)),
         balance.progress != null ? progressBar(balance.progress, balance.state === 'running') : null)],
     ]), showDetails && rows.length ? h('div', { class: 'status-details' }, kv(rows)) : null].filter(Boolean));
   }
@@ -928,8 +944,8 @@ async function viewMaintenance(root) {
     const rows = s.pairs.filter(([k]) => k !== 'Status').map(([k, v]) => [k, fmtScrubValue(v)]);
     scrubPanel.classList.toggle('busy', s.running);
     scrubStatus.replaceChildren(...[
-      h('div', { class: 'statusline' }, badge(s.status, stateKind(s.status)),
-        s.running && s.progress != null ? progressBar(s.progress) : null),
+      h('div', { class: 'statusline' }, badge(stateLabel(s.status), stateKind(s.status)),
+        s.running && s.progress != null ? progressBar(s.progress, true, s.time_left) : null),
       s.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null,
       rows.length ? kv(rows) : (s.status === 'never run' ? null : h('pre', null, s.text || 'No status')),
     ].filter(Boolean));
@@ -942,7 +958,7 @@ async function viewMaintenance(root) {
     balPanel.classList.toggle('busy', ['running', 'paused', 'cancelling'].includes(b.state));
     balStatus.replaceChildren(...[
       b.state !== 'none' && b.state !== 'unknown'
-        ? h('div', { class: 'statusline' }, badge(b.state, stateKind(b.state)),
+        ? h('div', { class: 'statusline' }, badge(stateLabel(b.state), stateKind(b.state)),
           b.progress != null ? progressBar(b.progress, b.state === 'running') : null)
         : null,
       h('p', null, b.text || 'No status'),
@@ -965,7 +981,7 @@ async function viewMaintenance(root) {
       if (open.has(j.id)) det.open = true;
       return h('tr', null,
         h('td', { class: 'title' }, j.title, h('div', { class: 'muted' }, fmtTime(j.started_text)), det),
-        h('td', null, badge(j.state, stateKind(j.state))),
+        h('td', null, badge(stateLabel(j.state), stateKind(j.state))),
         h('td', { class: 'actions' }, j.state === 'running'
           ? h('button', { class: 'link', onclick: () => perform(() => api('POST', `/api/jobs/${j.id}/cancel`, {})) }, 'Cancel')
           : null));
