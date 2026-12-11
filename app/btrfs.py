@@ -199,14 +199,20 @@ def parse_pairs(text):
     return out
 
 
+_PERCENT = re.compile(r"\((\d+(?:\.\d+)?)%\)")
+_LEFT = re.compile(r"(\d+(?:\.\d+)?)%\s+left")
+
+
 def scrub_summary(text):
     pairs = parse_pairs(text)
     status = next((v for k, v in pairs if k == "Status"), None)
+    done = _PERCENT.search(next((v for k, v in pairs if k == "Bytes scrubbed"), ""))
     return {
         "text": text.strip(),
         "pairs": pairs,
         "running": status == "running",
         "status": status or ("never run" if "no stats available" in text else "unknown"),
+        "progress": float(done.group(1)) if done else None,  # percent, as far as btrfs says
     }
 
 
@@ -222,4 +228,6 @@ def balance_summary(text):
         state = "running"
     else:
         state = "unknown"
-    return {"state": state, "text": text.strip()}
+    left = _LEFT.search(text)
+    return {"state": state, "text": text.strip(),
+            "progress": round(100 - float(left.group(1)), 1) if left and state != "none" else None}

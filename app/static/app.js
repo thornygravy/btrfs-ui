@@ -113,6 +113,11 @@ function bar(pct, extra) {
   return h('div', { class: 'bar' + (p >= 95 ? ' full' : p >= 85 ? ' warn' : '') + (extra ? ' ' + extra : '') }, span);
 }
 
+// A bar and its percentage, for a scrub or balance that is under way.
+function progressBar(pct) {
+  return h('div', { class: 'progress' }, bar(pct, 'busy-bar'), h('span', null, Math.floor(pct) + '%'));
+}
+
 function badge(text, kind) {
   return h('span', { class: 'badge' + (kind ? ' ' + kind : '') }, text);
 }
@@ -120,7 +125,7 @@ function badge(text, kind) {
 // colour for a scrub / job state word
 function stateKind(word) {
   if (['finished', 'done'].includes(word)) return 'ok';
-  if (['running', 'paused'].includes(word)) return 'accent';
+  if (['running', 'paused'].includes(word)) return 'busy';
   if (['failed', 'aborted', 'interrupted'].includes(word)) return 'err';
   if (word === 'never run') return 'warn';
   return '';
@@ -274,11 +279,38 @@ function noFilesystems() {
 /* Overview */
 
 async function viewOverview(root) {
-  const d = await api('GET', `/api/fs/${state.fsId}/overview`);
+  const id = state.fsId;
+  const d = await api('GET', `/api/fs/${id}/overview`);
   const u = d.usage || {};
   const pct = u.device_size ? (u.used / u.device_size) * 100 : 0;
 
-  append(root, 
+  // Status comes first, and shows a scrub or balance that is under way
+  const status = panel();
+  function drawStatus(scrub, balance) {
+    const busy = scrub.running || ['running', 'paused', 'cancelling'].includes(balance.state);
+    status.classList.toggle('busy', busy);
+    status.replaceChildren(h('h2', null, 'Status'), kv([
+      ['Scrub', h('div', null, badge(scrub.status, stateKind(scrub.status)), ' ',
+        h('a', { href: '#maintenance' }, 'details'),
+        scrub.running && scrub.progress != null ? progressBar(scrub.progress) : null,
+        scrub.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null)],
+      ['Balance', h('div', null,
+        badge(balance.state === 'none' ? 'not running' : balance.state, stateKind(balance.state)),
+        balance.progress != null ? progressBar(balance.progress) : null)],
+    ]));
+  }
+  drawStatus(d.scrub, d.balance);
+  state.timer = setInterval(async () => {
+    try {
+      const [scrub, balance] = await Promise.all([
+        api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
+      drawStatus(scrub, balance);
+    } catch (e) { /* the next look will try again */ }
+  }, 5000);
+
+  append(root,
+    status,
+
     section('Space',
       kv([
         ['Label', d.label || h('span', { class: 'muted' }, '(none)')],
@@ -315,15 +347,6 @@ async function viewOverview(root) {
           h('td', { class: 'num', 'data-label': 'Size' }, fmtBytes(dev.size)),
           h('td', { class: 'num', 'data-label': 'Allocated' }, fmtBytes(dev.used)),
           h('td', { 'data-label': 'Errors' }, errorCell(dev))))))),
-
-    section('Status',
-      kv([
-        ['Scrub', h('div', null, badge(d.scrub.status, stateKind(d.scrub.status)), ' ',
-          h('a', { href: '#maintenance' }, 'details'),
-          d.scrub.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null)],
-        ['Balance', badge(d.balance.state === 'none' ? 'not running' : d.balance.state,
-          stateKind(d.balance.state))],
-      ])),
 
     d.warnings.length ? section('Warnings', d.warnings.map((w) => h('p', { class: 'warn' }, w))) : null,
 
@@ -812,7 +835,7 @@ async function viewMaintenance(root) {
   const scrubStatus = h('div');
   const scrubRO = h('input', { type: 'checkbox' });
   const scrubStart = h('button', { class: 'primary' }, 'Run');
-  const scrubCancel = h('button', null, 'Cancel');
+  const scrubCancel = h('button', { class: 'cancel' }, 'Cancel');
   const scrubResume = h('button', null, 'Resume');
   const scrubAct = (action) => perform(
     () => api('POST', `/api/fs/${id}/scrub`, { action, readonly: scrubRO.checked }), 'Done');
@@ -825,7 +848,7 @@ async function viewMaintenance(root) {
   const dUsage = h('input', { type: 'number', min: 0, max: 100, value: 50, size: 4 });
   const mUsage = h('input', { type: 'number', min: 0, max: 100, value: 50, size: 4 });
   const balStart = h('button', { class: 'primary' }, 'Run');
-  const balCancel = h('button', null, 'Cancel');
+  const balCancel = h('button', { class: 'cancel' }, 'Cancel');
   balStart.onclick = async () => {
     const r = await ask({
       title: 'Balance',
@@ -868,17 +891,20 @@ async function viewMaintenance(root) {
 
   const jobsBox = h('div');
 
-  append(root, 
-    section(['Scrub', infoLink('Scrub.html', 'scrub')],
+  const scrubPanel = section(['Scrub', infoLink('Scrub.html', 'scrub')],
       scrubStatus,
       h('div', { class: 'row' }, scrubStart, scrubResume, scrubCancel,
-        h('label', { class: 'check' }, scrubRO, 'Check only, do not repair'))),
-    section(['Balance', infoLink('Balance.html', 'balance')],
+        h('label', { class: 'check' }, scrubRO, 'Check only, do not repair')));
+  const balPanel = section(['Balance', infoLink('Balance.html', 'balance')],
       balStatus,
       h('div', { class: 'row' },
         h('label', { class: 'check' }, 'Data chunks under', dUsage, '% full'),
         h('label', { class: 'check' }, 'Metadata chunks under', mUsage, '% full')),
-      h('div', { class: 'row' }, balStart, balCancel)),
+      h('div', { class: 'row' }, balStart, balCancel));
+
+  append(root,
+    scrubPanel,
+    balPanel,
     section(['Defragment', infoLink('Defragmentation.html', 'defragmenting')],
       h('div', { class: 'row first' },
         h('label', { class: 'check grow' }, 'Folder', defragPath), defragComp,
@@ -890,8 +916,10 @@ async function viewMaintenance(root) {
   function drawScrub(s) {
     // the status word is already shown as a badge, so drop it from the detail rows
     const rows = s.pairs.filter(([k]) => k !== 'Status').map(([k, v]) => [k, fmtScrubValue(v)]);
+    scrubPanel.classList.toggle('busy', s.running);
     scrubStatus.replaceChildren(...[
-      h('p', null, badge(s.status, stateKind(s.status))),
+      h('div', { class: 'statusline' }, badge(s.status, stateKind(s.status)),
+        s.running && s.progress != null ? progressBar(s.progress) : null),
       s.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null,
       rows.length ? kv(rows) : (s.status === 'never run' ? null : h('pre', null, s.text || 'No status')),
     ].filter(Boolean));
@@ -901,7 +929,14 @@ async function viewMaintenance(root) {
   }
 
   function drawBalance(b) {
-    balStatus.replaceChildren(h('p', null, b.text || 'No status'));
+    balPanel.classList.toggle('busy', ['running', 'paused', 'cancelling'].includes(b.state));
+    balStatus.replaceChildren(...[
+      b.state !== 'none' && b.state !== 'unknown'
+        ? h('div', { class: 'statusline' }, badge(b.state, stateKind(b.state)),
+          b.progress != null ? progressBar(b.progress) : null)
+        : null,
+      h('p', null, b.text || 'No status'),
+    ].filter(Boolean));
     balStart.disabled = b.state !== 'none';
     balCancel.disabled = !['running', 'paused'].includes(b.state);
   }
@@ -979,9 +1014,10 @@ function viewSettings(root) {
 
   // What can be switched on or off. The ids are the "event" field of the message.
   const messages = [
+    ['scrub_started', 'Scrub Started', 'When a scrub starts'],
     ['scrub_errors', 'Scrub Errors', 'When a scrub finishes with errors'],
-    ['schedule_failed', 'Schedule Failures', 'When a scheduled snapshot, scrub, balance or trim fails'],
     ['scrub_ok', 'Clean Scrubs', 'When a scrub finishes with no errors'],
+    ['schedule_failed', 'Schedule Failures', 'When a scheduled snapshot, scrub, balance or trim fails'],
   ];
   const lockedWhy = sess.readonly ? 'These cannot be changed in read-only mode.' : sess.webhookReason;
 

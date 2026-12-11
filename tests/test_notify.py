@@ -283,7 +283,7 @@ def notifier(tmp_path, **env):
 
 
 def test_errors_and_failures_are_on_and_clean_scrubs_off_until_chosen(tmp_path):
-    assert notifier(tmp_path).events() == {"scrub_errors": True, "schedule_failed": True, "scrub_ok": False}
+    assert notifier(tmp_path).events() == {"scrub_started": False, "scrub_errors": True, "scrub_ok": False, "schedule_failed": True}
     assert notifier(tmp_path, BTRFS_UI_WEBHOOK_SCRUB_OK="1").events()["scrub_ok"] is True
 
 
@@ -291,7 +291,7 @@ def test_a_choice_is_kept_and_beats_the_environment(tmp_path):
     n = notifier(tmp_path, BTRFS_UI_WEBHOOK_SCRUB_OK="1")
     n.save({"scrub_ok": False, "schedule_failed": False})
     again = notifier(tmp_path, BTRFS_UI_WEBHOOK_SCRUB_OK="1")
-    assert again.events() == {"scrub_errors": True, "schedule_failed": False, "scrub_ok": False}
+    assert again.events() == {"scrub_started": False, "scrub_errors": True, "scrub_ok": False, "schedule_failed": False}
     assert json.loads((tmp_path / "notifications.json").read_text())["events"] == {
         "scrub_ok": False, "schedule_failed": False}
 
@@ -300,7 +300,7 @@ def test_saving_changes_only_what_was_given(tmp_path):
     n = notifier(tmp_path)
     n.save({"scrub_ok": True})
     n.save({"scrub_errors": False})
-    assert notifier(tmp_path).events() == {"scrub_errors": False, "schedule_failed": True, "scrub_ok": True}
+    assert notifier(tmp_path).events() == {"scrub_started": False, "scrub_errors": False, "scrub_ok": True, "schedule_failed": True}
 
 
 class InlineThread:
@@ -363,13 +363,13 @@ def test_a_file_that_cannot_be_read_is_left_alone(tmp_path):
     with pytest.raises(notify.ApiError):
         n.save({"scrub_ok": True})
     assert (tmp_path / "notifications.json").read_text() == "{not json"
-    assert n.events() == {"scrub_errors": True, "schedule_failed": True, "scrub_ok": False}
+    assert n.events() == {"scrub_started": False, "scrub_errors": True, "scrub_ok": False, "schedule_failed": True}
 
 
 def test_notification_settings_endpoint(pool, tmp_path):
     c = make_client(pool, BTRFS_UI_WEBHOOK_URL=URL, BTRFS_UI_DATA_DIR=str(tmp_path))
     s = c.get("/api/session").get_json()
-    assert s["webhookEvents"] == {"scrub_errors": True, "schedule_failed": True, "scrub_ok": False}
+    assert s["webhookEvents"] == {"scrub_started": False, "scrub_errors": True, "scrub_ok": False, "schedule_failed": True}
     assert s["webhookReason"] is None
     r = c.put("/api/notifications", json={"events": {"scrub_ok": True}}, headers=H)
     assert r.status_code == 200 and r.get_json()["events"]["scrub_ok"] is True
@@ -408,3 +408,50 @@ def test_notification_settings_need_a_signed_in_user(pool, tmp_path):
                     BTRFS_UI_DATA_DIR=str(tmp_path))
     assert c.put("/api/notifications", json={"events": {"scrub_ok": True}}, headers=H).status_code == 401
     assert c.get("/api/session").get_json()["webhookEvents"] is None
+
+
+# ---- a scrub starting --------------------------------------------------------------------
+
+def test_a_scrub_starting_is_reported_when_asked_for(tmp_path):
+    w = Watch(BTRFS_UI_DATA_DIR=str(tmp_path))
+    w.n.save({"scrub_started": True})
+    w.look(scrub("finished"))
+    w.look(scrub("running", started="Mon Nov 23 05:00:00 2026", errors=None))
+    w.look(scrub("running", started="Mon Nov 23 05:00:00 2026", errors=None))  # still the same scrub
+    assert [e[0] for e in w.events] == ["scrub_started"]
+    event, title, message, fs = w.events[0]
+    assert fs == "tank" and "tank" in title and "slower" in message
+
+
+def test_a_scrub_starting_is_not_reported_by_default(tmp_path):
+    w = Watch(BTRFS_UI_DATA_DIR=str(tmp_path))
+    w.look(scrub("finished"))
+    w.look(scrub("running", started="Mon Nov 23 05:00:00 2026", errors=None))
+    assert w.events == []
+
+
+def test_a_scrub_that_was_already_running_at_the_first_look_is_not_reported(tmp_path):
+    w = Watch(BTRFS_UI_DATA_DIR=str(tmp_path))
+    w.n.save({"scrub_started": True})
+    assert w.look(scrub("running", errors=None)) == []
+
+
+def test_each_scrub_is_reported_and_finishing_still_reports_too(tmp_path):
+    w = Watch(BTRFS_UI_DATA_DIR=str(tmp_path), BTRFS_UI_WEBHOOK_SCRUB_OK="1")
+    w.n.save({"scrub_started": True})
+    w.look(scrub("finished"))
+    w.look(scrub("running", started="Mon Nov 23 05:00:00 2026", errors=None))
+    w.look(scrub("finished", started="Mon Nov 23 05:00:00 2026"))
+    w.look(scrub("running", started="Tue Nov 24 05:00:00 2026", errors=None))
+    w.look(scrub("finished", started="Tue Nov 24 05:00:00 2026"))
+    assert [e[0] for e in w.events] == ["scrub_started", "scrub_ok", "scrub_started", "scrub_ok"]
+
+
+def test_a_cancelled_scrub_that_is_resumed_is_reported_as_started_again(tmp_path):
+    w = Watch(BTRFS_UI_DATA_DIR=str(tmp_path))
+    w.n.save({"scrub_started": True})
+    w.look(scrub("finished"))
+    w.look(scrub("running", started="Mon Nov 23 05:00:00 2026", errors=None))
+    w.look(scrub("aborted", started="Mon Nov 23 05:00:00 2026", errors=None))
+    w.look(scrub("running", started="Mon Nov 23 05:00:00 2026", errors=None))
+    assert [e[0] for e in w.events] == ["scrub_started", "scrub_started"]

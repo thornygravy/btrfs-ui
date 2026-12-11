@@ -1,0 +1,10 @@
+UUID:             62dd052e-7f74-4b0a-a050-b2b30c3e6f8b
+Scrub started:    Fri Dec 11 15:34:35 2026
+Status:           running
+Duration:         0:00:05
+Time left:        0:01:33
+ETA:              Fri Dec 11 15:36:14 2026
+Total to scrub:   1.59GiB
+Bytes scrubbed:   82.38MiB  (5.06%)
+Rate:             16.47MiB/s (some device limits set)
+Error summary:    no errors found

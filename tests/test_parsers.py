@@ -112,9 +112,16 @@ def test_scrub_never_run():
 
 
 def test_scrub_running():
-    # Layout as documented for btrfs-progs; not captured from a live scrub.
-    s = btrfs.scrub_summary("UUID:  x\nScrub started:    Sat Nov 14 11:30:26 2026\nStatus:           running\nDuration:         0:00:05\n")
+    # Captured from a live scrub on btrfs-progs 6.6.3.
+    s = btrfs.scrub_summary(fixture("scrub_running.txt"))
     assert s["running"] and s["status"] == "running"
+    assert s["progress"] == 5.06
+
+
+def test_scrub_progress_is_only_given_when_btrfs_gives_it():
+    assert btrfs.scrub_summary("UUID:  x\nScrub started:    Sat Nov 14 11:30:26 2026\nStatus:           running\n")["progress"] is None
+    assert btrfs.scrub_summary(fixture("scrub_status.txt"))["progress"] is None  # no line once it is finished
+    assert btrfs.scrub_summary("UUID: x\n\tno stats available\n")["progress"] is None
 
 
 def test_balance_states():
@@ -123,6 +130,13 @@ def test_balance_states():
     assert btrfs.balance_summary(running)["state"] == "running"
     assert btrfs.balance_summary("Balance on '/mnt/pool' is paused\n")["state"] == "paused"
     assert btrfs.balance_summary("Balance on '/mnt/pool' is running, cancel requested\n")["state"] == "cancelling"
+
+
+def test_balance_progress():
+    running = "Balance on '/mnt/pool' is running\n3 out of about 10 chunks balanced (4 considered),  70% left\n"
+    assert btrfs.balance_summary(running)["progress"] == 30.0
+    assert btrfs.balance_summary("Balance on '/mnt/pool' is paused\n")["progress"] is None
+    assert btrfs.balance_summary(fixture("balance_none.txt"))["progress"] is None
 
 
 # ---- snapper ----

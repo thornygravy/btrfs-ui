@@ -5,10 +5,10 @@ address when something needs attention:
 
     {"event": "scrub_errors", "title": "...", "message": "...", "filesystem": "tank"}
 
-Events: scrub_errors, schedule_failed, scrub_ok and test (the button in Settings).
-Each of the first three can be switched on or off in Settings. The choices are kept in
-<data_dir>/notifications.json. Until one is made, errors and failures are on, and clean
-scrubs are on only with BTRFS_UI_WEBHOOK_SCRUB_OK=1.
+Events: scrub_started, scrub_errors, scrub_ok, schedule_failed and test (the button in
+Settings). All but the last can be switched on or off in Settings. The choices are kept in
+<data_dir>/notifications.json. Until one is made, errors and failures are on, a scrub
+starting is off, and clean scrubs are on only with BTRFS_UI_WEBHOOK_SCRUB_OK=1.
 
 The URL usually contains a secret (Home Assistant's webhook id), so it is
 never logged or sent to the browser; only its host is.
@@ -29,7 +29,7 @@ from .fs import ApiError
 log = logging.getLogger("btrfs-ui")
 B = btrfs.BTRFS
 
-EVENTS = ("scrub_errors", "schedule_failed", "scrub_ok")  # the ones that can be switched
+EVENTS = ("scrub_started", "scrub_errors", "scrub_ok", "schedule_failed")  # the ones that can be switched
 CHOICES_FILE = "notifications.json"
 
 
@@ -58,7 +58,8 @@ def _scrub_status(f):
 class Notifier:
     def __init__(self, cfg, registry, post=None, scrub_status=None):
         self.url = cfg.webhook_url
-        self.defaults = {"scrub_errors": True, "schedule_failed": True, "scrub_ok": cfg.webhook_scrub_ok}
+        self.defaults = {"scrub_started": False, "scrub_errors": True, "scrub_ok": cfg.webhook_scrub_ok,
+                         "schedule_failed": True}
         self.dir = cfg.data_dir
         self.path = os.path.join(self.dir, CHOICES_FILE)
         self.lock = threading.Lock()
@@ -187,7 +188,7 @@ class Notifier:
         log.info("Webhook notifications go to %s", self.host)
 
     def check_scrubs(self):
-        """Look at every filesystem once and report scrubs that finished since the last look.
+        """Look at every filesystem once and report scrubs that started or finished since the last look.
 
         Nothing is reported on the first look, so a restart does not repeat old results.
         """
@@ -204,7 +205,14 @@ class Notifier:
         started = pairs.get("Scrub started")
         before = self._seen.get(f.id)
         self._seen[f.id] = (summary["running"], started)
-        if before is None or summary["running"]:
+        if before is None:
+            return
+        if summary["running"]:
+            # Running now, and not running (or a different scrub) at the last look.
+            if self.wants("scrub_started") and (not before[0] or started != before[1]):
+                name = f.label or f.primary.mount_point
+                self.notify("scrub_started", f"Scrub started on {name}",
+                            f"A scrub started on {name}. The disks will be busy and slower until it finishes.", name)
             return
         was_running, started_before = before
         # Finished while we watched, or so quickly that it was never seen running.

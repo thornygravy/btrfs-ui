@@ -182,18 +182,20 @@ each kind of message and a button that sends a test message. Your choices are sa
 
 | Tick box | `event` | Sent when | Default |
 |---|---|---|---|
+| Scrub Started | `scrub_started` | a scrub starts | off |
 | Scrub Errors | `scrub_errors` | a scrub finishes with errors | on |
-| Schedule Failures | `schedule_failed` | a scheduled snapshot, scrub, balance or trim fails | on |
 | Clean Scrubs | `scrub_ok` | a scrub finishes with no errors | off |
+| Schedule Failures | `schedule_failed` | a scheduled snapshot, scrub, balance or trim fails | on |
 | – | `test` | you press Test | always |
 
 Every message has the same four fields, and `filesystem` is the name of the filesystem it
 is about:
 
 ```json
+{"event": "scrub_started", "title": "Scrub started on tank", "message": "A scrub started on tank. The disks will be busy and slower until it finishes.", "filesystem": "tank"}
 {"event": "scrub_errors", "title": "Scrub found errors on tank", "message": "The scrub on tank finished with errors: csum=3 (corrected 3, uncorrectable 0, unverified 0).", "filesystem": "tank"}
-{"event": "schedule_failed", "title": "Snapshot of @data failed on tank", "message": "cannot snapshot '/mnt/tank/@data': No space left on device", "filesystem": "tank"}
 {"event": "scrub_ok", "title": "Scrub finished on tank", "message": "The scrub on tank finished with no errors.", "filesystem": "tank"}
+{"event": "schedule_failed", "title": "Snapshot of @data failed on tank", "message": "cannot snapshot '/mnt/tank/@data': No space left on device", "filesystem": "tank"}
 {"event": "test", "title": "btrfs-ui test message", "message": "If you can read this, notifications from btrfs-ui work.", "filesystem": null}
 ```
 
