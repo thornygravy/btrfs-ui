@@ -27,12 +27,13 @@ function append(parent, ...kids) {
 }
 
 // Settings live in this browser only (localStorage).
-const SETTING_DEFAULTS = { theme: 'auto', size: 'normal', units: 'binary', clock: '24', tab: 'overview' };
+const SETTING_DEFAULTS = { theme: 'auto', size: 'normal', units: 'binary', clock: '24', motion: 'on', tab: 'overview' };
 const SETTING_VALUES = {
   theme: ['auto', 'light', 'dark'],
   size: ['small', 'normal', 'large'],
   units: ['binary', 'decimal'],
   clock: ['24', '12', 'auto'],
+  motion: ['on', 'off'],
   tab: ['overview', 'subvolumes', 'snapper', 'schedules', 'maintenance'],
 };
 
@@ -55,6 +56,7 @@ function applySettings() {
   const root = document.documentElement;
   if (state.settings.theme === 'auto') delete root.dataset.theme; else root.dataset.theme = state.settings.theme;
   if (state.settings.size === 'normal') delete root.dataset.size; else root.dataset.size = state.settings.size;
+  if (state.settings.motion === 'on') delete root.dataset.motion; else root.dataset.motion = state.settings.motion;
 }
 
 function fmtBytes(n) {
@@ -114,8 +116,9 @@ function bar(pct, extra) {
 }
 
 // A bar and its percentage, for a scrub or balance that is under way.
-function progressBar(pct) {
-  return h('div', { class: 'progress' }, bar(pct, 'busy-bar'), h('span', null, Math.floor(pct) + '%'));
+function progressBar(pct, moving = true) {
+  return h('div', { class: 'progress' }, bar(pct, 'busy-bar' + (moving ? ' moving' : '')),
+    h('span', null, Math.floor(pct) + '%'));
 }
 
 function badge(text, kind) {
@@ -286,18 +289,25 @@ async function viewOverview(root) {
 
   // Status comes first, and shows a scrub or balance that is under way
   const status = panel();
+  let latest = [d.scrub, d.balance];
+  let showDetails = false;
   function drawStatus(scrub, balance) {
+    latest = [scrub, balance];
     const busy = scrub.running || ['running', 'paused', 'cancelling'].includes(balance.state);
+    const rows = scrub.pairs.filter(([k]) => k !== 'Status').map(([k, v]) => [k, fmtScrubValue(v)]);
     status.classList.toggle('busy', busy);
-    status.replaceChildren(h('h2', null, 'Status'), kv([
+    status.replaceChildren(...[h('h2', null, 'Status'), kv([
       ['Scrub', h('div', null, badge(scrub.status, stateKind(scrub.status)), ' ',
-        h('a', { href: '#maintenance' }, 'details'),
+        rows.length ? h('button', {
+          class: 'link status-toggle', 'aria-expanded': String(showDetails),
+          onclick: () => { showDetails = !showDetails; drawStatus(...latest); },
+        }, showDetails ? 'hide details' : 'details') : null,
         scrub.running && scrub.progress != null ? progressBar(scrub.progress) : null,
         scrub.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null)],
       ['Balance', h('div', null,
         badge(balance.state === 'none' ? 'not running' : balance.state, stateKind(balance.state)),
-        balance.progress != null ? progressBar(balance.progress) : null)],
-    ]));
+        balance.progress != null ? progressBar(balance.progress, balance.state === 'running') : null)],
+    ]), showDetails && rows.length ? h('div', { class: 'status-details' }, kv(rows)) : null].filter(Boolean));
   }
   drawStatus(d.scrub, d.balance);
   state.timer = setInterval(async () => {
@@ -933,7 +943,7 @@ async function viewMaintenance(root) {
     balStatus.replaceChildren(...[
       b.state !== 'none' && b.state !== 'unknown'
         ? h('div', { class: 'statusline' }, badge(b.state, stateKind(b.state)),
-          b.progress != null ? progressBar(b.progress) : null)
+          b.progress != null ? progressBar(b.progress, b.state === 'running') : null)
         : null,
       h('p', null, b.text || 'No status'),
     ].filter(Boolean));
@@ -992,6 +1002,7 @@ function viewSettings(root) {
     choice('Font Size', 'size', [['small', 'Small'], ['normal', 'Medium'], ['large', 'Large']]),
     choice('Unit Type', 'units', [['binary', 'Binary (TiB)'], ['decimal', 'Decimal (TB)']]),
     choice('Time Format', 'clock', [['24', '24-hour'], ['12', '12-hour']]),
+    choice('Animations', 'motion', [['on', 'On'], ['off', 'Off']]),
   ]);
 
   const reset = h('button', { onclick: () => {
@@ -1103,7 +1114,7 @@ function showActiveTab() {
   const here = row.querySelector('a.active');
   if (here) {
     const left = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
-    row.scrollTo({ left, behavior: state.routed && !calm.matches ? 'smooth' : 'auto' });
+    row.scrollTo({ left, behavior: state.routed && !calm.matches && state.settings.motion === 'on' ? 'smooth' : 'auto' });
   }
   state.routed = true;
   tabEdges();

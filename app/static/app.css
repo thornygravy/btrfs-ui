@@ -18,7 +18,6 @@
   --warn-soft: light-dark(#fcf1de, #362b15);
   --busy: light-dark(#15803d, #3cc4b3);        /* a scrub or balance that is under way */
   --busy-fg: light-dark(#f4f5f7, #0e1113);
-  --busy-soft: light-dark(#fff1e3, #38230f);
   --ok: light-dark(#15803d, #52c47f);
   --ok-soft: light-dark(#e5f5ea, #153322);
   --shadow: 0 1px 2px light-dark(rgba(16, 24, 40, 0.06), transparent);
@@ -212,23 +211,33 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .badge.accent { background: var(--accent-soft); color: var(--accent); }
 .badge.busy { background: var(--busy); color: var(--busy-fg); font-weight: 600; }
-.badge.busy::before {
-  content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.45em;
-  border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite;
-}
-@keyframes pulse { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .badge.busy::before { animation: none; } }
 
 .bar { height: 0.5714rem; background: var(--line); border-radius: 999px; overflow: hidden; min-width: 5.7143rem; }
 .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .bar.warn > span { background: var(--warn); }
 .bar.full > span { background: var(--danger); }
 .bar.busy-bar > span, .bar.busy-bar.warn > span, .bar.busy-bar.full > span { background: var(--busy); }
+/* Stripes on a square tile: moving the picture one whole tile sideways loops without a jump. */
+.bar.busy-bar.moving > span {
+  background-image: linear-gradient(45deg, rgba(255, 255, 255, 0.28) 25%, transparent 25%, transparent 50%,
+    rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.28) 75%, transparent 75%, transparent);
+  background-size: 1.4286rem 1.4286rem;
+  animation: stripes 1.6s linear infinite;
+}
+@keyframes stripes { to { background-position: 1.4286rem 0; } }
+@media (prefers-reduced-motion: reduce) { .bar.busy-bar.moving > span { animation: none; } }
+/* The Animations setting. */
+:root[data-motion=off] *, :root[data-motion=off] *::before, :root[data-motion=off] *::after {
+  animation: none !important; transition: none !important;
+}
 .progress { display: flex; align-items: center; gap: 0.7143rem; margin-top: 0.5714rem; max-width: 28.5714rem; }
 .progress .bar { flex: 1; height: 0.7143rem; }
 .progress span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 2.8571rem; }
 .statusline { display: flex; align-items: center; gap: 0.7143rem; flex-wrap: wrap; margin-bottom: 0.5714rem; }
 .statusline .progress { flex: 1; margin-top: 0; min-width: 11.4286rem; }
+button.link.status-toggle { padding: 0; font: inherit; text-decoration: underline; }
+button.link.status-toggle:hover:not(:disabled) { background: transparent; text-decoration-thickness: 2px; }
+.status-details { margin-top: 1rem; padding-top: 0.5714rem; border-top: 1px solid var(--line); }
 .space-bar { margin-top: 1rem; }
 
 .toolbar { display: flex; gap: 0.7143rem; align-items: center; flex-wrap: wrap; }
@@ -283,10 +292,7 @@ dialog button.danger:hover:not(:disabled) { background: var(--danger-btn); filte
 .stack { display: grid; gap: 1.1429rem; align-content: start; }
 .stack:empty { display: none; }
 .row.first { margin-top: 0; }
-.panel.busy {
-  background: var(--busy-soft); border-color: var(--busy);
-  box-shadow: inset 0.3571rem 0 0 var(--busy), var(--shadow);
-}
+.panel.busy { border-color: var(--busy); box-shadow: inset 0.3571rem 0 0 var(--busy), var(--shadow); }
 .panel.busy button.cancel:not(:disabled) { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }
 .panel.busy button.cancel:not(:disabled):hover { background: var(--danger-btn); filter: brightness(0.9); }
 .panel.busy button:disabled { opacity: 0.35; }
