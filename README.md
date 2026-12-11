@@ -317,4 +317,4 @@ loopback file and are skipped when that is not possible.
 
 ## License
 
-[MIT](LICENSE)
+[AGPL-3.0](LICENSE)
