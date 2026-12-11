@@ -16,8 +16,8 @@
   --danger-soft: light-dark(#fdecea, #3a1b19);
   --warn: light-dark(#9a5b06, #e2aa52);
   --warn-soft: light-dark(#fcf1de, #362b15);
-  --busy: light-dark(#15803d, #52c47f);        /* a scrub or balance that is under way */
-  --busy-fg: light-dark(#ffffff, #261300);
+  --busy: light-dark(#15803d, #3cc4b3);        /* a scrub or balance that is under way */
+  --busy-fg: light-dark(#f4f5f7, #0e1113);
   --busy-soft: light-dark(#fff1e3, #38230f);
   --ok: light-dark(#15803d, #52c47f);
   --ok-soft: light-dark(#e5f5ea, #153322);
