@@ -16,7 +16,7 @@
   --danger-soft: light-dark(#fdecea, #3a1b19);
   --warn: light-dark(#9a5b06, #e2aa52);
   --warn-soft: light-dark(#fcf1de, #362b15);
-  --busy: light-dark(#15803d, #3cc4b3);        /* a scrub or balance that is under way */
+  --busy: light-dark(#15803d, #22b9a7);        /* a scrub or balance that is under way */
   --busy-fg: light-dark(#f4f5f7, #0e1113);
   --ok: light-dark(#15803d, #52c47f);
   --ok-soft: light-dark(#e5f5ea, #153322);
@@ -292,7 +292,7 @@ dialog button.danger:hover:not(:disabled) { background: var(--danger-btn); filte
 .stack { display: grid; gap: 1.1429rem; align-content: start; }
 .stack:empty { display: none; }
 .row.first { margin-top: 0; }
-.panel.busy { border-color: var(--busy); border: #52c47f solid 3px; }
+.panel.busy { border-color: var(--busy); border: #22b9a7 solid 3px; }
 .panel.busy button.cancel:not(:disabled) { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }
 .panel.busy button.cancel:not(:disabled):hover { background: var(--danger-btn); filter: brightness(0.9); }
 .panel.busy button:disabled { opacity: 0.35; }
