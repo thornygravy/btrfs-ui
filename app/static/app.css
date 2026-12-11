@@ -292,7 +292,7 @@ dialog button.danger:hover:not(:disabled) { background: var(--danger-btn); filte
 .stack { display: grid; gap: 1.1429rem; align-content: start; }
 .stack:empty { display: none; }
 .row.first { margin-top: 0; }
-.panel.busy { border-color: var(--busy); border: solid 3px; }
+.panel.busy { border-color: var(--busy); border: #52c47f solid 3px; }
 .panel.busy button.cancel:not(:disabled) { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }
 .panel.busy button.cancel:not(:disabled):hover { background: var(--danger-btn); filter: brightness(0.9); }
 .panel.busy button:disabled { opacity: 0.35; }
