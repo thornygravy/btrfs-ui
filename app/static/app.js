@@ -124,14 +124,45 @@ function fmtLeft(sec) {
   return min ? `${min}m ${sec % 60}s` : `${sec}s`;
 }
 
-function progressBar(pct, moving = true, secondsLeft = null) {
-  const left = fmtLeft(secondsLeft);
-  return h('div', { class: 'progress' }, bar(pct, 'busy-bar' + (moving ? ' moving' : '')),
-    h('span', { class: 'pct' }, Math.floor(pct) + '%'),
-    left ? h('span', { class: 'left' }, left + ' left') : null);
+// A scrub, a balance ...: its name (if given) and its state on one line, and when it reports
+// progress a bar with "NN% Complete" and "Time Left: ..." under it. It is built once and then
+// updated in place, so the stripes keep moving instead of starting over at every refresh.
+function taskBlock(title) {
+  const stateEl = h('span', { class: 'state' });
+  const fill = h('span');
+  const track = h('div', { class: 'bar busy-bar' }, fill);
+  const doneEl = h('span');
+  const leftEl = h('span');
+  const progress = h('div', { class: 'task-progress' }, track, h('div', { class: 'task-foot' }, doneEl, leftEl));
+  progress.hidden = true;
+  const head = title == null ? null
+    : h('div', { class: 'task-head' }, h('span', { class: 'task-title' }, title), stateEl);
+  return {
+    el: h('div', { class: title == null ? 'task bare' : 'task' }, head, progress),
+    head,
+    stateEl,   // with no title, the caller puts this where it likes
+    set({ state, progress: pct = null, moving = false, left = null }) {
+      stateEl.hidden = state == null;
+      stateEl.textContent = state == null ? '' : stateLabel(state);
+      stateEl.className = 'state ' + stateKind(state);
+      progress.hidden = pct == null;
+      if (pct == null) return;
+      const p = Math.max(0, Math.min(100, pct));
+      fill.style.width = p + '%';
+      track.classList.toggle('moving', moving);
+      doneEl.textContent = Math.floor(p) + '% Complete';
+      const t = fmtLeft(left);
+      leftEl.textContent = t ? 'Time Left: ' + t : '';
+    },
+  };
 }
 
-// the word shown on a status badge: Running, Idle, Finished ...
+// the state of a job as plain text: Running, Finished ...
+function stateText(word) {
+  return h('span', { class: 'state ' + stateKind(word) }, stateLabel(word));
+}
+
+// the word shown for a state: Running, Idle, Finished ...
 function stateLabel(word) {
   if (word === 'none' || word === 'not running') return 'Idle';
   return word ? word[0].toUpperCase() + word.slice(1) : word;
@@ -325,26 +356,32 @@ async function viewOverview(root) {
     api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
 
   // Status comes first, and shows a scrub or balance that is under way
-  const status = panel();
+  const scrubT = taskBlock('Scrub');
+  const balT = taskBlock('Balance');
   let latest = [scrub0, balance0];
   let showDetails = false;
+  const toggle = h('button', {
+    class: 'link status-toggle',
+    onclick: () => { showDetails = !showDetails; drawStatus(...latest); },
+  });
+  scrubT.head.insertBefore(toggle, scrubT.stateEl);
+  const hint = h('p', { class: 'muted' }, SCRUB_HINT);
+  const details = h('div', { class: 'status-details' });
+  scrubT.el.append(hint, details);
+  const status = panel(h('h2', null, 'Status'), scrubT.el, balT.el);
   function drawStatus(scrub, balance) {
     latest = [scrub, balance];
-    const busy = scrub.running || ['running', 'paused', 'cancelling'].includes(balance.state);
     const rows = scrub.pairs.filter(([k]) => k !== 'Status').map(([k, v]) => [k, fmtScrubValue(v)]);
-    status.classList.toggle('busy', busy);
-    status.replaceChildren(...[h('h2', null, 'Status'), kv([
-      ['Scrub', h('div', null, badge(stateLabel(scrub.status), stateKind(scrub.status)), ' ',
-        rows.length ? h('button', {
-          class: 'link status-toggle', 'aria-expanded': String(showDetails),
-          onclick: () => { showDetails = !showDetails; drawStatus(...latest); },
-        }, showDetails ? 'hide details' : 'details') : null,
-        scrub.running && scrub.progress != null ? progressBar(scrub.progress, true, scrub.time_left) : null,
-        scrub.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null)],
-      ['Balance', h('div', null,
-        badge(stateLabel(balance.state), stateKind(balance.state)),
-        balance.progress != null ? progressBar(balance.progress, balance.state === 'running') : null)],
-    ]), showDetails && rows.length ? h('div', { class: 'status-details' }, kv(rows)) : null].filter(Boolean));
+    status.classList.toggle('busy',
+      scrub.running || ['running', 'paused', 'cancelling'].includes(balance.state));
+    scrubT.set({ state: scrub.status, progress: scrub.running ? scrub.progress : null, left: scrub.time_left, moving: true });
+    toggle.hidden = !rows.length;
+    toggle.textContent = showDetails ? 'hide details' : 'details';
+    toggle.setAttribute('aria-expanded', String(showDetails));
+    hint.hidden = scrub.status !== 'never run';
+    details.hidden = !(showDetails && rows.length);
+    if (!details.hidden) details.replaceChildren(kv(rows));
+    balT.set({ state: balance.state, progress: balance.progress, moving: balance.state === 'running' });
   }
   drawStatus(scrub0, balance0);
   poll(async () => {
@@ -896,7 +933,10 @@ async function viewMaintenance(root) {
   const id = state.fsId;
 
   // scrub
-  const scrubStatus = h('div');
+  const scrubT = taskBlock(null);
+  const scrubHint = h('p', { class: 'muted' }, SCRUB_HINT);
+  const scrubRows = h('div');
+  const scrubStatus = h('div', null, scrubT.el, scrubHint, scrubRows);
   const scrubRO = h('input', { type: 'checkbox' });
   const scrubStart = h('button', { class: 'primary' }, 'Run');
   const scrubCancel = h('button', { class: 'cancel' }, 'Cancel');
@@ -908,7 +948,9 @@ async function viewMaintenance(root) {
   scrubResume.onclick = () => scrubAct('resume');
 
   // balance
-  const balStatus = h('div');
+  const balT = taskBlock(null);
+  const balText = h('p');
+  const balStatus = h('div', null, balT.el, balText);
   const dUsage = h('input', { type: 'number', min: 0, max: 100, value: 50, size: 4 });
   const mUsage = h('input', { type: 'number', min: 0, max: 100, value: 50, size: 4 });
   const balStart = h('button', { class: 'primary' }, 'Run');
@@ -955,11 +997,11 @@ async function viewMaintenance(root) {
 
   const jobsBox = h('div');
 
-  const scrubPanel = section(['Scrub', infoLink('Scrub.html', 'scrub')],
+  const scrubPanel = section(['Scrub', infoLink('Scrub.html', 'scrub'), scrubT.stateEl],
       scrubStatus,
       h('div', { class: 'row' }, scrubStart, scrubResume, scrubCancel,
         h('label', { class: 'check' }, scrubRO, 'Check only, do not repair')));
-  const balPanel = section(['Balance', infoLink('Balance.html', 'balance')],
+  const balPanel = section(['Balance', infoLink('Balance.html', 'balance'), balT.stateEl],
       balStatus,
       h('div', { class: 'row' },
         h('label', { class: 'check' }, 'Data chunks under', dUsage, '% full'),
@@ -978,15 +1020,13 @@ async function viewMaintenance(root) {
     section('Jobs', jobsBox));
 
   function drawScrub(s) {
-    // the status word is already shown as a badge, so drop it from the detail rows
+    // the status word is already shown at the top, so drop it from the detail rows
     const rows = s.pairs.filter(([k]) => k !== 'Status').map(([k, v]) => [k, fmtScrubValue(v)]);
     scrubPanel.classList.toggle('busy', s.running);
-    scrubStatus.replaceChildren(...[
-      h('div', { class: 'statusline' }, badge(stateLabel(s.status), stateKind(s.status)),
-        s.running && s.progress != null ? progressBar(s.progress, true, s.time_left) : null),
-      s.status === 'never run' ? h('p', { class: 'muted' }, SCRUB_HINT) : null,
-      rows.length ? kv(rows) : (s.status === 'never run' ? null : h('pre', null, s.text || 'No status')),
-    ].filter(Boolean));
+    scrubT.set({ state: s.status, progress: s.running ? s.progress : null, left: s.time_left, moving: true });
+    scrubHint.hidden = s.status !== 'never run';
+    scrubRows.replaceChildren(...(rows.length ? [kv(rows)]
+      : s.status === 'never run' ? [] : [h('pre', null, s.text || 'No status')]));
     scrubStart.disabled = s.running;
     scrubCancel.disabled = !s.running;
     scrubResume.disabled = s.running || !['aborted', 'interrupted'].includes(s.status);
@@ -994,13 +1034,8 @@ async function viewMaintenance(root) {
 
   function drawBalance(b) {
     balPanel.classList.toggle('busy', ['running', 'paused', 'cancelling'].includes(b.state));
-    balStatus.replaceChildren(...[
-      b.state !== 'none' && b.state !== 'unknown'
-        ? h('div', { class: 'statusline' }, badge(stateLabel(b.state), stateKind(b.state)),
-          b.progress != null ? progressBar(b.progress, b.state === 'running') : null)
-        : null,
-      h('p', null, b.text || 'No status'),
-    ].filter(Boolean));
+    balT.set({ state: b.state === 'unknown' ? null : b.state, progress: b.progress, moving: b.state === 'running' });
+    balText.textContent = b.text || 'No status';
     balStart.disabled = b.state !== 'none';
     balCancel.disabled = !['running', 'paused'].includes(b.state);
   }
@@ -1019,7 +1054,7 @@ async function viewMaintenance(root) {
       if (open.has(j.id)) det.open = true;
       return h('tr', null,
         h('td', { class: 'title' }, j.title, h('div', { class: 'muted' }, fmtTime(j.started_text)), det),
-        h('td', null, badge(stateLabel(j.state), stateKind(j.state))),
+        h('td', null, stateText(j.state)),
         h('td', { class: 'actions' }, j.state === 'running'
           ? h('button', { class: 'link', onclick: () => perform(() => api('POST', `/api/jobs/${j.id}/cancel`, {})) }, 'Cancel')
           : null));

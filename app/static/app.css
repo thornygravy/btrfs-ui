@@ -217,7 +217,6 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .badge.err { background: var(--danger-soft); color: var(--danger); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .badge.accent { background: var(--accent-soft); color: var(--accent); }
-.badge.busy { background: var(--busy); color: var(--busy-fg); font-weight: 600; }
 
 .bar { height: 0.5714rem; background: var(--line); border-radius: 999px; overflow: hidden; min-width: 5.7143rem; }
 .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
@@ -237,12 +236,23 @@ dl.kv dd { margin: 0; word-break: break-word; }
 :root[data-motion=off] *, :root[data-motion=off] *::before, :root[data-motion=off] *::after {
   animation: none !important; transition: none !important;
 }
-.progress { display: flex; align-items: center; gap: 0.7143rem; margin-top: 0.5714rem; max-width: 34.2857rem; }
-.progress .bar { flex: 1; height: 0.7143rem; background: var(--track); }
-.progress .pct { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 2.8571rem; }
-.progress .left { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
-.statusline { display: flex; align-items: center; gap: 0.7143rem; flex-wrap: wrap; margin-bottom: 0.5714rem; }
-.statusline .progress { flex: 1; margin-top: 0; min-width: 11.4286rem; }
+/* A scrub, balance ...: name and state on one line, then the bar with how far it is and how long is left */
+.state { font-weight: 600; white-space: nowrap; color: var(--muted); }
+.state.ok { color: var(--ok); }
+.state.err { color: var(--danger); }
+.state.warn { color: var(--warn); }
+.state.busy { color: var(--fg); font-weight: 700; }
+h2:has(> .state) { display: flex; align-items: baseline; }
+h2 > .state { margin-left: auto; padding-left: 0.7143rem; font-size: 0.9286rem; }
+.task + .task { margin-top: 1.2857rem; }
+.task-head { display: flex; align-items: baseline; gap: 0.7143rem; }
+.task-title { font-weight: 600; }
+.task-head .state { margin-left: auto; }
+.task-progress { margin-top: 0.5714rem; }
+.task.bare .task-progress { margin-bottom: 0.8571rem; }
+.task-progress .bar { height: 0.7143rem; background: var(--track); }
+.task-foot { display: flex; justify-content: space-between; gap: 0.7143rem; margin-top: 0.4286rem;
+  color: var(--muted); font-size: 0.9286rem; font-variant-numeric: tabular-nums; }
 button.link.status-toggle { padding: 0; font: inherit; text-decoration: underline; }
 button.link.status-toggle:hover:not(:disabled) { background: transparent; text-decoration-thickness: 2px; }
 .status-details { margin-top: 1rem; padding-top: 0.5714rem; border-top: 1px solid var(--line); }
