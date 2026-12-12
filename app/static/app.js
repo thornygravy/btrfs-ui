@@ -150,7 +150,25 @@ function stateKind(word) {
   return '';
 }
 
-const state = { session: null, filesystems: [], fsId: null, tab: 'overview', timer: null, settings: loadSettings() };
+const state = { session: null, filesystems: [], fsId: null, tab: 'overview', timer: null, polls: 0, settings: loadSettings() };
+
+// Look again `ms` after the last look has finished, not on a fixed beat, so a slow disk never
+// gets a pile of requests. Nothing is asked while the tab is hidden.
+function poll(look, ms) {
+  const mine = ++state.polls;
+  const tick = async () => {
+    if (!document.hidden) {
+      try { await look(); } catch (e) { /* the next look will try again */ }
+    }
+    if (state.polls === mine) state.timer = setTimeout(tick, ms);
+  };
+  state.timer = setTimeout(tick, ms);
+}
+
+function stopPolling() {
+  state.polls++;
+  clearTimeout(state.timer);
+}
 
 async function api(method, url, body) {
   const opts = { method, credentials: 'same-origin', headers: { 'X-Requested-With': 'btrfs-ui' } };
@@ -299,13 +317,16 @@ function noFilesystems() {
 
 async function viewOverview(root) {
   const id = state.fsId;
-  const d = await api('GET', `/api/fs/${id}/overview`);
-  const u = d.usage || {};
-  const pct = u.device_size ? (u.used / u.device_size) * 100 : 0;
+  // Space, Allocation and Devices need the slow commands, so ask for them right away but do
+  // not wait: Status only needs the two quick ones and is shown as soon as they are back.
+  const slow = api('GET', `/api/fs/${id}/overview`);
+  slow.catch(() => {});   // handled below, once there is somewhere to show it
+  const [scrub0, balance0] = await Promise.all([
+    api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
 
   // Status comes first, and shows a scrub or balance that is under way
   const status = panel();
-  let latest = [d.scrub, d.balance];
+  let latest = [scrub0, balance0];
   let showDetails = false;
   function drawStatus(scrub, balance) {
     latest = [scrub, balance];
@@ -325,18 +346,25 @@ async function viewOverview(root) {
         balance.progress != null ? progressBar(balance.progress, balance.state === 'running') : null)],
     ]), showDetails && rows.length ? h('div', { class: 'status-details' }, kv(rows)) : null].filter(Boolean));
   }
-  drawStatus(d.scrub, d.balance);
-  state.timer = setInterval(async () => {
-    try {
-      const [scrub, balance] = await Promise.all([
-        api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
-      drawStatus(scrub, balance);
-    } catch (e) { /* the next look will try again */ }
+  drawStatus(scrub0, balance0);
+  poll(async () => {
+    const [scrub, balance] = await Promise.all([
+      api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
+    drawStatus(scrub, balance);
   }, 5000);
 
-  append(root,
-    status,
+  const rest = h('div');
+  rest.append(panel(h('p', { class: 'muted' }, 'Loading…')));
+  append(root, status, rest);
+  slow.then(
+    (d) => rest.replaceChildren(...overviewPanels(d).filter(Boolean)),
+    (e) => { if (e.message !== 'Sign in required') rest.replaceChildren(panel(h('p', { class: 'err' }, e.message))); });
+}
 
+function overviewPanels(d) {
+  const u = d.usage || {};
+  const pct = u.device_size ? (u.used / u.device_size) * 100 : 0;
+  return [
     section('Space',
       kv([
         ['Label', d.label || h('span', { class: 'muted' }, '(none)')],
@@ -378,7 +406,8 @@ async function viewOverview(root) {
 
     panel(h('details', null,
       h('summary', null, 'Raw filesystem usage'),
-      h('pre', null, d.usage_text || '(unavailable)'))));
+      h('pre', null, d.usage_text || '(unavailable)')))
+  ];
 }
 
 function errorCell(dev) {
@@ -832,7 +861,7 @@ async function viewSchedules(root) {
   const newBtn = h('button', { class: 'primary', onclick: createDialog }, 'Create Schedule');
   append(root, h('div', { class: 'toolbar' }, h('span', { class: 'spacer' }), newBtn), box);
   await refresh(true);
-  state.timer = setInterval(() => refresh().catch(() => {}), 15000);
+  poll(() => refresh(), 15000);
 }
 
 /* Maintenance */
@@ -994,7 +1023,7 @@ async function viewMaintenance(root) {
     drawScrub(s); drawBalance(b); drawJobs(j);
   }
   await refresh();
-  state.timer = setInterval(() => refresh().catch(() => {}), 3000);
+  poll(refresh, 3000);
 }
 
 /* Settings */
@@ -1099,7 +1128,7 @@ const VIEWS = {
 };
 
 async function render() {
-  clearInterval(state.timer);
+  stopPolling();
   const root = $('#view');
   const needsFs = !['snapper', 'settings'].includes(state.tab);
   $('#fs').hidden = !state.filesystems.length;   // always shown, so the header does not jump between tabs
@@ -1145,7 +1174,7 @@ function route() {
 }
 
 function showLogin() {
-  clearInterval(state.timer);
+  stopPolling();
   $('#app').hidden = true;
   $('#login').hidden = false;
   $('#password').focus();

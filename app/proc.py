@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 from . import clock
 
@@ -47,6 +48,19 @@ def run(args, timeout=60, check=True):
     if check and p.returncode != 0:
         raise CmdError(clean_error(p.stderr or p.stdout), p.returncode)
     return p.returncode, p.stdout, p.stderr
+
+
+def run_many(commands, timeout=60):
+    """Run independent commands at the same time and return their
+    (returncode, stdout, stderr) in the order given. A page that needs several
+    btrfs commands then waits for the slowest one, not for all of them in a row,
+    which matters while a scrub keeps the disks busy. Nothing is raised for a
+    command that exits non-zero; one that cannot run raises CmdError as run() does."""
+    if not commands:
+        return []
+    with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+        futures = [pool.submit(run, args, timeout, False) for args in commands]
+        return [f.result() for f in futures]
 
 
 def run_detached(args, wait=30):

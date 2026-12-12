@@ -123,15 +123,19 @@ def create_app(cfg=None):
             raise ApiError(f"'{name}' is out of range")
         return n
 
-    def text_of(args, timeout=60):
-        return proc.run(args, timeout=timeout)[1]
-
-    def try_text(args, warnings=None, label=None, timeout=60):
-        rc, out, err = proc.run(args, check=False, timeout=timeout)
+    def text_if_ok(result, warnings=None, label=None):
+        """Output of a finished command, or None (with a warning) if it failed."""
+        rc, out, err = result
         if rc != 0:
             if warnings is not None and label:
                 warnings.append(f"{label}: {proc.clean_error(err or out)}")
             return None
+        return out
+
+    def text_must_work(result):
+        rc, out, err = result
+        if rc != 0:
+            raise proc.CmdError(proc.clean_error(err or out), rc)
         return out
 
     # ---- session -----------------------------------------------------------
@@ -221,11 +225,15 @@ def create_app(cfg=None):
         f = registry.get(fsid)
         mp = f.primary.mount_point
         warnings = []
-        show = btrfs.parse_show(text_of([B, "filesystem", "show", "--raw", mp]))
-        df = btrfs.parse_df(try_text([B, "filesystem", "df", "-b", mp], warnings, "df") or "")
-        usage_text = try_text([B, "filesystem", "usage", "-b", mp], warnings, "usage") or ""
-        stats = btrfs.parse_device_stats(
-            try_text([B, "device", "stats", mp], warnings, "device stats") or "")
+        # side by side: on a busy disk each of these can take seconds
+        show_r, df_r, usage_r, stats_r, scrub_r, balance_r = proc.run_many([
+            [B, "filesystem", "show", "--raw", mp], [B, "filesystem", "df", "-b", mp],
+            [B, "filesystem", "usage", "-b", mp], [B, "device", "stats", mp],
+            [B, "scrub", "status", mp], [B, "balance", "status", mp]])
+        show = btrfs.parse_show(text_must_work(show_r))
+        df = btrfs.parse_df(text_if_ok(df_r, warnings, "df") or "")
+        usage_text = text_if_ok(usage_r, warnings, "usage") or ""
+        stats = btrfs.parse_device_stats(text_if_ok(stats_r, warnings, "device stats") or "")
         per_dev = btrfs.parse_usage_devices(usage_text)
         for d in show["devices"]:
             d["errors"] = stats.get(d["path"], {})
@@ -235,10 +243,8 @@ def create_app(cfg=None):
                 d["size"] = known["allocated"] + known["unallocated"]
                 d["used"] = known["allocated"]
                 d["missing"] = False
-        scrub = btrfs.scrub_summary(
-            try_text([B, "scrub", "status", mp], warnings, "scrub status") or "")
-        balance = btrfs.balance_summary(
-            try_text([B, "balance", "status", mp], warnings, "balance status") or "")
+        scrub = btrfs.scrub_summary(text_if_ok(scrub_r, warnings, "scrub status") or "")
+        balance = btrfs.balance_summary(text_if_ok(balance_r, warnings, "balance status") or "")
         return jsonify(
             **fs_summary(f), devices=show["devices"], bytes_used=show["bytes_used"],
             allocation=df, usage=btrfs.parse_usage(usage_text), usage_text=usage_text,
@@ -248,14 +254,15 @@ def create_app(cfg=None):
 
     def collect_subvols(f):
         mp = f.primary.mount_point
-        listing = btrfs.parse_subvol_list(
-            text_of([B, "subvolume", "list", "-p", "-c", "-g", "-u", "-q", "-R", mp]))
-        snaps = {s["id"]: s for s in btrfs.parse_subvol_list(
-            try_text([B, "subvolume", "list", "-s", mp]) or "")}
-        ro = {s["id"] for s in btrfs.parse_subvol_list(
-            try_text([B, "subvolume", "list", "-r", mp]) or "")}
-        default_id = btrfs.parse_default_id(try_text([B, "subvolume", "get-default", mp]) or "")
-        qgroups = btrfs.parse_qgroups(try_text([B, "qgroup", "show", "--raw", mp]) or "")
+        full_r, snaps_r, ro_r, default_r, qgroups_r = proc.run_many([
+            [B, "subvolume", "list", "-p", "-c", "-g", "-u", "-q", "-R", mp],
+            [B, "subvolume", "list", "-s", mp], [B, "subvolume", "list", "-r", mp],
+            [B, "subvolume", "get-default", mp], [B, "qgroup", "show", "--raw", mp]])
+        listing = btrfs.parse_subvol_list(text_must_work(full_r))
+        snaps = {s["id"]: s for s in btrfs.parse_subvol_list(text_if_ok(snaps_r) or "")}
+        ro = {s["id"] for s in btrfs.parse_subvol_list(text_if_ok(ro_r) or "")}
+        default_id = btrfs.parse_default_id(text_if_ok(default_r) or "")
+        qgroups = btrfs.parse_qgroups(text_if_ok(qgroups_r) or "")
         mounted = {m.subvolid for m in f.mounts if m.subvolid is not None}
         for sv in listing:
             sid = sv["id"]

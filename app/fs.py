@@ -83,27 +83,47 @@ class Fs:
 
 
 class Registry:
-    def __init__(self, cfg, ttl=5.0):
+    """The btrfs filesystems that are mounted, rebuilt from the mount table every
+    few seconds. Which filesystem a mount belongs to (its UUID and label) hardly
+    ever changes, and finding it out means running `btrfs filesystem show`, which
+    can take seconds while a scrub keeps the disks busy. So that answer is kept
+    for a while per mount, and the ones that are needed are asked for together."""
+
+    def __init__(self, cfg, ttl=5.0, identity_ttl=60.0):
         self.cfg = cfg
         self._ttl = ttl
+        self._identity_ttl = identity_ttl
         self._lock = threading.Lock()
         self._cache = (0.0, [])
+        self._known = {}     # (mount point, device, subvolume) -> (when, uuid, label)
 
     def all(self):
         with self._lock:
+            now = time.time()
             at, cached = self._cache
-            if time.time() - at < self._ttl:
+            if now - at < self._ttl:
                 return cached
-            groups = {}
-            for m in mounts_mod.read_btrfs_mounts(self.cfg.mountinfo):
-                rc, out, _ = proc.run(
-                    [btrfs.BTRFS, "filesystem", "show", "--raw", m.mount_point],
-                    check=False, timeout=20)
+            found = mounts_mod.read_btrfs_mounts(self.cfg.mountinfo)
+            keys = [(m.mount_point, m.source, m.root, m.subvol) for m in found]
+            ask = [m for m, k in zip(found, keys)
+                   if k not in self._known or now - self._known[k][0] >= self._identity_ttl]
+            replies = proc.run_many(
+                [[btrfs.BTRFS, "filesystem", "show", "--raw", m.mount_point] for m in ask],
+                timeout=20)
+            for m, (rc, out, _) in zip(ask, replies):
                 info = btrfs.parse_show(out) if rc == 0 else {"uuid": None}
-                if not info["uuid"]:
+                key = (m.mount_point, m.source, m.root, m.subvol)
+                if info["uuid"]:
+                    self._known[key] = (now, info["uuid"], info["label"])
+                else:
+                    self._known.pop(key, None)   # not remembered: ask again next time
+            self._known = {k: v for k, v in self._known.items() if k in keys}
+            groups = {}
+            for m, k in zip(found, keys):
+                if k not in self._known:
                     continue
-                g = groups.setdefault(info["uuid"], Fs(info["uuid"], info["label"], []))
-                g.mounts.append(m)
+                _, uuid, label = self._known[k]
+                groups.setdefault(uuid, Fs(uuid, label, [])).mounts.append(m)
             result = sorted(groups.values(), key=lambda f: (f.label, f.uuid))
             self._cache = (time.time(), result)
             return result
