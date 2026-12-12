@@ -353,12 +353,21 @@ async function viewOverview(root) {
     drawStatus(scrub, balance);
   }, 5000);
 
-  const rest = h('div');
-  rest.append(panel(h('p', { class: 'muted' }, 'Loading…')));
-  append(root, status, rest);
+  // Space, Allocation and Devices go in below Status once their commands are done. A "Loading…"
+  // box only appears if that takes a moment, so a quick load does not flicker.
+  const waiting = panel(h('p', { class: 'muted' }, 'Loading…'));
+  const later = setTimeout(() => status.after(waiting), 400);
+  status.classList.add('pending');
+  append(root, status);
+  const arrive = (...nodes) => {
+    clearTimeout(later);
+    waiting.remove();
+    status.classList.remove('pending');
+    status.after(...nodes);
+  };
   slow.then(
-    (d) => rest.replaceChildren(...overviewPanels(d).filter(Boolean)),
-    (e) => { if (e.message !== 'Sign in required') rest.replaceChildren(panel(h('p', { class: 'err' }, e.message))); });
+    (d) => arrive(...overviewPanels(d).filter(Boolean)),
+    (e) => arrive(...(e.message === 'Sign in required' ? [] : [panel(h('p', { class: 'err' }, e.message))])));
 }
 
 function overviewPanels(d) {
@@ -1169,8 +1178,18 @@ function route() {
   const shown = visibleTabs().map(([id]) => id);
   const t = location.hash.slice(1);
   state.tab = shown.includes(t) ? t : shown.includes(state.settings.tab) ? state.settings.tab : 'overview';
-  render();
+  const done = render();
   showActiveTab();
+  return done;
+}
+
+// The page stays invisible until its first view is ready (or 0.7 s have passed), then fades
+// in, so it does not build up piece by piece in front of you.
+function reveal() {
+  const app = $('#app');
+  if (!app.classList.contains('booting')) return;
+  app.classList.remove('booting');
+  app.classList.add('revealed');
 }
 
 function showLogin() {
@@ -1203,7 +1222,10 @@ async function startApp() {
   const pick = state.filesystems.find((f) => f.id === saved) || state.filesystems[0];
   state.fsId = pick ? pick.id : null;
   if (pick) fsSel.value = pick.id;
-  route();
+  const safety = setTimeout(reveal, 700);
+  await route();
+  clearTimeout(safety);
+  reveal();
 }
 
 async function boot() {

@@ -88,6 +88,12 @@ nav a.active { background: var(--accent-soft); color: var(--accent); }
 
 main.wrap { display: grid; gap: 1.1429rem; align-content: start; padding-top: 1.4286rem; padding-bottom: 0.5714rem; }
 footer { padding: 1.7857rem 1.4286rem; text-align: center; color: var(--muted); font-size: 0.8929rem; }
+/* No footer floating under a half-built page */
+#view:empty ~ footer, #view:has(.pending) ~ footer { visibility: hidden; }
+/* On first load the page stays invisible until its first view is ready, then fades in */
+#app.booting { visibility: hidden; }
+#app.revealed { animation: reveal 0.16s ease-out; }
+@keyframes reveal { from { opacity: 0; } }
 
 h1 { font-size: 1.4286rem; margin: 0 0 0.4286rem; }
 h2 { font-size: 1.1rem; font-weight: 600; margin: 0 0 0.8571rem; }
@@ -294,7 +300,6 @@ dialog button.danger:hover:not(:disabled) { background: var(--danger-btn); filte
 .stack { display: grid; gap: 1.1429rem; align-content: start; }
 .stack:empty { display: none; }
 .row.first { margin-top: 0; }
-.panel.busy { border-color: var(--busy); border: #22b9a7 solid 3px; }
 .panel.busy button.cancel:not(:disabled) { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }
 .panel.busy button.cancel:not(:disabled):hover { background: var(--danger-btn); filter: brightness(0.9); }
 .panel.busy button:disabled { opacity: 0.35; }
