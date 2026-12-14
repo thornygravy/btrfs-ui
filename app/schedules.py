@@ -40,6 +40,7 @@ HISTORY_LIMIT = 200
 PREFIX = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 CLOCK = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 STAMP = "%Y-%m-%d_%H%M"
+SNAPSHOT_DIR = "snapshots"   # where every new snapshot schedule saves, at the top of the filesystem
 
 
 # ---- when things are due ---------------------------------------------------
@@ -421,15 +422,16 @@ class Scheduler:
         f = self.registry.get(str(data.get("fs") or ""))
         rule = {"type": typ, "fs": f.id, "enabled": True, **_when(data)}
         if typ == "snapshot":
-            source, dest = clean_rel(data.get("source")), clean_rel(data.get("dest"))
+            source, dest = clean_rel(data.get("source")), SNAPSHOT_DIR
             subvols, _ = self._collect(f)
             src = next((s for s in subvols if s["path"] == source), None)
             if src is None:
                 raise ApiError(f"'{source}' is not a subvolume of this filesystem")
             if not src["abs"]:
                 raise ApiError("That subvolume is not reachable from this container's mounts")
-            if not os.path.isdir(f.resolve(dest)):
-                raise ApiError("The destination must be an existing directory")
+            folder = f.resolve(dest, must_exist=False)
+            if os.path.exists(folder) and not os.path.isdir(folder):
+                raise ApiError(f"'{dest}' already exists at the top of this filesystem and is not a folder")
             prefix = str(data.get("prefix") or "").strip() or _default_prefix(source)
             if not PREFIX.fullmatch(prefix):
                 raise ApiError("The name prefix may use letters, digits, '.', '_' and '-' (up to 40)")
@@ -457,6 +459,12 @@ class Scheduler:
                     for r in self.store.rules):
                 raise ApiError("A schedule with the same source, destination and name prefix "
                                "already exists. Use a different prefix.")
+            if rule["type"] == "snapshot":
+                folder = self.registry.get(rule["fs"]).resolve(rule["dest"], must_exist=False)
+                try:
+                    os.makedirs(folder, exist_ok=True)
+                except OSError as e:
+                    raise ApiError(f"Could not create the '{rule['dest']}' folder: {e.strerror or e}")
             now = time.time()
             rule.update(id=secrets.token_hex(4), created=now, handled=now,
                         last_run=None, last_status=None, last_message=None)

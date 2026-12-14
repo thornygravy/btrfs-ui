@@ -917,10 +917,8 @@ async function viewSchedules(root) {
             ['balance', 'Balance'], ['trim', 'Trim (SSDs)']] },
         { name: 'source', label: 'Subvolume', type: 'select', showIf: snap,
           options: subs.map((s) => [s.path, s.path]) },
-        { name: 'dest', label: 'Save snapshots in', required: true, placeholder: 'snaps', showIf: snap,
-          hint: 'A folder that already exists, relative to the filesystem top level.' },
         { name: 'prefix', label: 'Name prefix', placeholder: 'defaults to the subvolume name', showIf: snap,
-          hint: 'Snapshots are named prefix-YYYY-MM-DD_HHMM. Only snapshots with this name pattern are ever cleaned up.' },
+          hint: 'Snapshots are saved in the top-level snapshots folder, named prefix-YYYY-MM-DD_HHMM. Only snapshots with this name pattern are ever cleaned up.' },
         { name: 'keep', label: 'Keep the newest', type: 'number', value: 7, required: true, showIf: snap,
           hint: 'Older snapshots made by this schedule are deleted after each run.' },
         { name: 'data_usage', label: 'Data chunks under (% full)', type: 'number', value: 10, showIf: bal,
@@ -1179,7 +1177,6 @@ function viewSettings(root) {
 
   const notifications = sess.webhook
     ? [
-      h('p', null, `Messages go to ${sess.webhook}.`),
       wanted,
       lockedWhy ? h('p', { class: 'muted' }, lockedWhy) : null,
       h('div', { class: 'row' }, test),

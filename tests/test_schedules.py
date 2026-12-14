@@ -217,7 +217,7 @@ def sched(c):
 
 
 def snapshot_body(**kw):
-    b = {"type": "snapshot", "fs": UUID, "source": "@data", "dest": "snaps", "prefix": "data",
+    b = {"type": "snapshot", "fs": UUID, "source": "@data", "prefix": "data",
          "keep": 3, "frequency": "daily", "time": "03:00"}
     b.update(kw)
     return b
@@ -257,8 +257,8 @@ def test_create_list_toggle_delete(client):
 
 
 def test_default_prefix_comes_from_the_source(client):
-    assert create(client, prefix="", source="@home", dest="snaps")["prefix"] == "@home".lstrip("@")
-    assert create(client, prefix="", source="@data/.snapshots", dest="snaps")["prefix"] == "snapshots"
+    assert create(client, prefix="", source="@home")["prefix"] == "@home".lstrip("@")
+    assert create(client, prefix="", source="@data/.snapshots")["prefix"] == "snapshots"
 
 
 @pytest.mark.parametrize("change,message", [
@@ -273,8 +273,6 @@ def test_default_prefix_comes_from_the_source(client):
     ({"frequency": "hourly", "minute": 60}, "minute"),
     ({"source": "nonexistent"}, "not a subvolume"),
     ({"source": "../etc"}, "Path may not contain"),
-    ({"dest": "missing-dir"}, "No such path"),
-    ({"dest": "@data/../.."}, "Path may not contain"),
     ({"prefix": "../evil"}, "prefix"),
     ({"prefix": "a b"}, "prefix"),
     ({"keep": 0}, "keep"),
@@ -289,7 +287,7 @@ def test_rejects_bad_rules(client, change, message):
     assert client.get("/api/schedules").get_json()["rules"] == []
 
 
-def test_same_source_dest_and_prefix_cannot_be_added_twice(client):
+def test_same_source_and_prefix_cannot_be_added_twice(client):
     create(client)
     r = client.post("/api/schedules", json=snapshot_body(frequency="hourly", minute=5), headers=H)
     assert r.status_code == 400 and "already exists" in r.get_json()["error"]
@@ -331,7 +329,7 @@ def test_snapshot_runs_when_due_and_only_once(client, srunner):
     assert len(srunner.created) == 1
     args = srunner.created[0]
     assert args[:4] == ["btrfs", "subvolume", "snapshot", "-r"]
-    assert args[4].endswith("/@data") and args[5].endswith("/snaps/data-2026-11-19_0300")
+    assert args[4].endswith("/@data") and args[5].endswith("/snapshots/data-2026-11-19_0300")
     assert s.tick(now + 60) == []  # same slot is not run again
     assert len(srunner.created) == 1
     hist = client.get("/api/schedules").get_json()["history"]
@@ -372,12 +370,12 @@ def test_disabled_rules_do_not_run(client, srunner):
 
 
 def test_retention_deletes_only_what_it_owns(client, srunner):
-    srunner.add(401, "snaps/data-2026-11-17_0300")
-    srunner.add(402, "snaps/data-2026-11-18_0300")
-    srunner.add(403, "snaps/data-2026-11-19_0300")        # same minute: the new one already "exists" in the listing
-    srunner.add(404, "snaps/data-2026-11-16_0300")
-    srunner.add(405, "snaps/data-2026-11-15_0300", ro=False)           # writable: untouched
-    srunner.add(406, "snaps/data-2026-11-14_0300", parent=HOME_UUID)   # someone else's: untouched
+    srunner.add(401, "snapshots/data-2026-11-17_0300")
+    srunner.add(402, "snapshots/data-2026-11-18_0300")
+    srunner.add(403, "snapshots/data-2026-11-19_0300")        # same minute: the new one already "exists" in the listing
+    srunner.add(404, "snapshots/data-2026-11-16_0300")
+    srunner.add(405, "snapshots/data-2026-11-15_0300", ro=False)           # writable: untouched
+    srunner.add(406, "snapshots/data-2026-11-14_0300", parent=HOME_UUID)   # someone else's: untouched
     create(client, keep=2)
     sched(client).store.rules[0]["handled"] = 0
     # a different minute than the listing, so a new snapshot is really created
@@ -392,9 +390,9 @@ def test_retention_deletes_only_what_it_owns(client, srunner):
 
 def test_a_failed_delete_is_reported_but_the_rest_continue(client, srunner, monkeypatch):
     from app import proc
-    srunner.add(401, "snaps/data-2026-11-10_0300")
-    srunner.add(402, "snaps/data-2026-11-11_0300")
-    srunner.add(403, "snaps/data-2026-11-12_0300")
+    srunner.add(401, "snapshots/data-2026-11-10_0300")
+    srunner.add(402, "snapshots/data-2026-11-11_0300")
+    srunner.add(403, "snapshots/data-2026-11-12_0300")
     base = srunner.run
 
     def flaky(args, timeout=60, check=True):
@@ -415,7 +413,7 @@ def test_existing_target_is_skipped_not_overwritten(client, srunner):
     mp = sched(client).registry.get(UUID).primary.mount_point
     stamp = datetime.now().strftime(S.STAMP)
     import os
-    os.mkdir(os.path.join(mp, "snaps", f"data-{stamp}"))
+    os.mkdir(os.path.join(mp, "snapshots", f"data-{stamp}"))
     entry = sched(client).run_now(sched(client).store.rules[0]["id"])
     assert entry["status"] == "skipped" and srunner.created == []
 
@@ -605,3 +603,40 @@ def test_the_background_thread_only_starts_when_it_can_work(srunner, pool, tmp_p
     c = make_client(pool, BTRFS_UI_DATA_DIR=str(tmp_path / "nope"))
     c.application.scheduler.start()
     assert c.application.scheduler._thread is None
+
+
+# ---- the fixed snapshots folder ---------------------------------------------
+
+def test_snapshots_folder_is_made_when_a_schedule_is_created(client, pool):
+    root = pool[0]
+    assert not (root / "snapshots").exists()
+    r = create(client)
+    assert r["dest"] == "snapshots" and (root / "snapshots").is_dir()
+
+
+def test_an_existing_snapshots_folder_is_used_as_it_is(client, pool):
+    root = pool[0]
+    (root / "snapshots").mkdir()
+    (root / "snapshots" / "keepme").write_text("x")
+    create(client)
+    assert (root / "snapshots" / "keepme").read_text() == "x"
+
+
+def test_a_destination_in_the_request_is_ignored(client, pool):
+    r = create(client, dest="elsewhere")
+    assert r["dest"] == "snapshots" and not (pool[0] / "elsewhere").exists()
+
+
+def test_a_file_called_snapshots_is_refused(client, pool):
+    (pool[0] / "snapshots").write_text("not a folder")
+    r = client.post("/api/schedules", json=snapshot_body(), headers=H)
+    assert r.status_code == 400 and "not a folder" in r.get_json()["error"]
+    assert client.get("/api/schedules").get_json()["rules"] == []
+
+
+def test_a_schedule_made_before_keeps_its_own_destination(client, pool):
+    """Rules saved by an earlier version carry their own folder and must keep using it."""
+    legacy = rule(dest="snaps", id="old00001")
+    sched(client).store.rules.append(legacy)
+    sched(client).store.save()
+    assert next(x for x in client.get("/api/schedules").get_json()["rules"] if x["id"] == "old00001")["dest"] == "snaps"

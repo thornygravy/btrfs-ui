@@ -35,20 +35,20 @@ def test_retention_on_a_real_filesystem(sched):
     sh("btrfs", "subvolume", "create", str(mnt / "data"))
     sh("btrfs", "subvolume", "create", str(mnt / "other"))
     (mnt / "data" / "file.txt").write_text("hello")
-    (mnt / "snaps").mkdir()
+    (mnt / "snapshots").mkdir()
 
     # four of this rule's own (older) snapshots...
     for day in (1, 2, 3, 4):
-        snap(mnt / "data", mnt / "snaps" / f"data-2025-01-0{day}_0300")
+        snap(mnt / "data", mnt / "snapshots" / f"data-2025-01-0{day}_0300")
     # ...and look-alikes that must never be touched
-    snap(mnt / "data", mnt / "snaps" / "data-2025-02-01_0300", ro=False)   # writable
-    snap(mnt / "other", mnt / "snaps" / "data-2025-02-02_0300")            # snapshot of another subvolume
-    snap(mnt / "data", mnt / "snaps" / "data-2025-02-03_0300-keep")        # extra suffix
-    snap(mnt / "data", mnt / "snaps" / "notes-2025-01-01_0300")            # other prefix
-    sh("btrfs", "subvolume", "create", str(mnt / "snaps" / "data-2025-02-04_0300"))  # not a snapshot at all
+    snap(mnt / "data", mnt / "snapshots" / "data-2025-02-01_0300", ro=False)   # writable
+    snap(mnt / "other", mnt / "snapshots" / "data-2025-02-02_0300")            # snapshot of another subvolume
+    snap(mnt / "data", mnt / "snapshots" / "data-2025-02-03_0300-keep")        # extra suffix
+    snap(mnt / "data", mnt / "snapshots" / "notes-2025-01-01_0300")            # other prefix
+    sh("btrfs", "subvolume", "create", str(mnt / "snapshots" / "data-2025-02-04_0300"))  # not a snapshot at all
 
     r = c.post("/api/schedules", headers=H, json={
-        "type": "snapshot", "fs": fs, "source": "data", "dest": "snaps", "prefix": "data",
+        "type": "snapshot", "fs": fs, "source": "data", "prefix": "data",
         "keep": 2, "frequency": "daily", "time": "03:00"})
     assert r.status_code == 200, r.get_json()
     rule_id = r.get_json()["rule"]["id"]
@@ -57,14 +57,14 @@ def test_retention_on_a_real_filesystem(sched):
     assert res["status"] == "ok" and "removed 3 old" in res["message"], res
 
     left = subvols(mnt)
-    new = [p for p in left if p.startswith("snaps/data-") and p[11:15] == time.strftime("%Y")]
+    new = [p for p in left if p.startswith("snapshots/data-") and p[len("snapshots/data-"):][:4] == time.strftime("%Y")]
     assert len(new) == 1
-    assert "snaps/data-2025-01-04_0300" in left                       # newest of the old ones is kept
+    assert "snapshots/data-2025-01-04_0300" in left                       # newest of the old ones is kept
     for gone in (1, 2, 3):
-        assert f"snaps/data-2025-01-0{gone}_0300" not in left
-    for survivor in ("snaps/data-2025-02-01_0300", "snaps/data-2025-02-02_0300",
-                     "snaps/data-2025-02-03_0300-keep", "snaps/notes-2025-01-01_0300",
-                     "snaps/data-2025-02-04_0300", "data", "other"):
+        assert f"snapshots/data-2025-01-0{gone}_0300" not in left
+    for survivor in ("snapshots/data-2025-02-01_0300", "snapshots/data-2025-02-02_0300",
+                     "snapshots/data-2025-02-03_0300-keep", "snapshots/notes-2025-01-01_0300",
+                     "snapshots/data-2025-02-04_0300", "data", "other"):
         assert survivor in left, survivor
 
     # the new snapshot is read-only and holds the data
