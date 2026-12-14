@@ -242,13 +242,13 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .state.err { color: var(--danger); }
 .state.warn { color: var(--warn); }
 .state.busy { color: var(--fg); font-weight: 700; }
-h2:has(> .state) { display: flex; align-items: baseline; }
+h2:has(> .state) { display: flex; align-items: baseline; max-width: 34.2857rem; }
 h2 > .state { margin-left: auto; padding-left: 0.7143rem; font-size: 0.9286rem; }
 .task + .task { margin-top: 1.2857rem; }
-.task-head { display: flex; align-items: baseline; gap: 0.7143rem; }
+.task-head { display: flex; align-items: baseline; gap: 0.7143rem; max-width: 34.2857rem; }
 .task-title { font-weight: 600; }
 .task-head .state { margin-left: auto; }
-.task-progress { margin-top: 0.5714rem; }
+.task-progress { margin-top: 0.5714rem; max-width: 34.2857rem; }
 .task.bare .task-progress { margin-bottom: 0.8571rem; }
 .task-progress .bar { height: 0.7143rem; background: var(--track); }
 .task-foot { display: flex; justify-content: space-between; gap: 0.7143rem; margin-top: 0.4286rem;
