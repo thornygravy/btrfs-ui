@@ -18,7 +18,7 @@ from .stale import StaleCache
 
 log = logging.getLogger("btrfs-ui")
 B = btrfs.BTRFS
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 SIGN_IN_HOURS = 12      # a normal sign-in, counted from the last request
 REMEMBER_DAYS = 30      # "Stay signed in", counted from the last request
