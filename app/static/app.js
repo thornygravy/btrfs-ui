@@ -1278,7 +1278,7 @@ async function mqttSection(sess) {
 
   poll(look, 3000);
   return section('MQTT',
-    h('p', { class: 'muted' }, 'Supports Home Assistant Discovery adds exposes btrfs pools info as entities.'),
+    h('p', { class: 'muted' }, 'Exposes pools in via Home Assistant Discovery as entities.'),
     kv([
       ['Status', status],
       ['Enabled', h('label', { class: 'check' }, on)],
