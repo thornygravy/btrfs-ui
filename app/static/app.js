@@ -1278,15 +1278,15 @@ async function mqttSection(sess) {
 
   poll(look, 3000);
   return section('MQTT',
-    h('p', { class: 'muted' }, 'Shows each pool in Home Assistant as sensors on one btrfs-ui device.'),
+    h('p', { class: 'muted' }, 'Supports Home Assistant Discovery adds exposes btrfs pools info as entities.'),
     kv([
       ['Status', status],
-      ['Enabled', h('label', { class: 'check' }, on, 'Publish to MQTT')],
+      ['Enabled', h('label', { class: 'check' }, on)],
+      ['Secure Connection', h('label', { class: 'check' }, tls, 'Use TLS')],
       ['Broker', host],
       ['Port', port],
       ['Username', user],
       ['Password', pass],
-      ['Secure Connection', h('label', { class: 'check' }, tls, 'Use TLS')],
       ['Discovery Prefix', prefix],
       ['Device Name', name],
       ['Update Every', h('span', null, every, ' seconds')],
