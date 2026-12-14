@@ -36,7 +36,7 @@ html { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fo
 body { margin: 0; background: var(--bg); color: var(--fg); }
 [hidden] { display: none !important; }
 
-.wrap { max-width: 74.2857rem; margin: 0 auto; padding: 0 1.4286rem; }
+.wrap { max-width: 68.3333rem; margin: 0 auto; padding: 0 1.4286rem; }
 
 header { background: var(--panel); }
 header .wrap { display: flex; align-items: center; gap: 0.8571rem; padding-top: 0.8571rem; padding-bottom: 0.5714rem; }
@@ -242,13 +242,13 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .state.err { color: var(--danger); }
 .state.warn { color: var(--warn); }
 .state.busy { color: var(--fg); font-weight: 700; }
-h2:has(> .state) { display: flex; align-items: baseline; max-width: 34.2857rem; }
+h2:has(> .state) { display: flex; align-items: baseline; }
 h2 > .state { margin-left: auto; padding-left: 0.7143rem; font-size: 0.9286rem; }
 .task + .task { margin-top: 1.2857rem; }
-.task-head { display: flex; align-items: baseline; gap: 0.7143rem; max-width: 34.2857rem; }
+.task-head { display: flex; align-items: baseline; gap: 0.7143rem; }
 .task-title { font-weight: 600; }
 .task-head .state { margin-left: auto; }
-.task-progress { margin-top: 0.5714rem; max-width: 34.2857rem; }
+.task-progress { margin-top: 0.5714rem; }
 .task.bare .task-progress { margin-bottom: 0.8571rem; }
 .task-progress .bar { height: 0.7143rem; background: var(--track); }
 .task-foot { display: flex; justify-content: space-between; gap: 0.7143rem; margin-top: 0.4286rem;
