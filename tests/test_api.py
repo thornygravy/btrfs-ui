@@ -168,6 +168,16 @@ def test_overview(runner, pool):
     assert d["scrub"]["status"] == "finished" and d["balance"]["state"] == "none"
 
 
+def test_overview_is_remembered_between_asks(runner, pool):
+    c = make_client(pool)
+    first = c.get(f"/api/fs/{UUID}/overview").get_json()
+    before = len(runner.calls)
+    second = c.get(f"/api/fs/{UUID}/overview").get_json()
+    assert not first["stale"] and not second["stale"]
+    assert second["usage"] == first["usage"]
+    assert not [x for x in runner.calls[before:] if x[1:3] in (["filesystem", "usage"], ["filesystem", "df"])]
+
+
 def test_overview_survives_missing_dev_nodes(runner, pool, monkeypatch):
     real = runner.run
 

@@ -14,6 +14,7 @@ from .config import Config
 from .fs import ApiError, Registry
 from .notify import Notifier, NotifyError
 from .schedules import Scheduler
+from .stale import StaleCache
 
 log = logging.getLogger("btrfs-ui")
 B = btrfs.BTRFS
@@ -34,6 +35,7 @@ def create_app(cfg=None):
         PERMANENT_SESSION_LIFETIME=timedelta(days=REMEMBER_DAYS),  # the outer limit
     )
     registry = Registry(cfg)
+    overviews = StaleCache()   # Space, Allocation and Devices: slow while a scrub runs
     jobs = proc.JobManager()
     snap = snapper_mod.Snapper(cfg)
     failures = {}  # client address -> recent failed login times
@@ -220,9 +222,7 @@ def create_app(cfg=None):
     def list_filesystems():
         return jsonify([fs_summary(f) for f in registry.all()])
 
-    @app.get("/api/fs/<fsid>/overview")
-    def overview(fsid):
-        f = registry.get(fsid)
+    def collect_overview(f):
         mp = f.primary.mount_point
         warnings = []
         # side by side: on a busy disk each of these can take seconds
@@ -245,10 +245,16 @@ def create_app(cfg=None):
                 d["missing"] = False
         scrub = btrfs.scrub_summary(text_if_ok(scrub_r, warnings, "scrub status") or "")
         balance = btrfs.balance_summary(text_if_ok(balance_r, warnings, "balance status") or "")
-        return jsonify(
+        return dict(
             **fs_summary(f), devices=show["devices"], bytes_used=show["bytes_used"],
             allocation=df, usage=btrfs.parse_usage(usage_text), usage_text=usage_text,
             scrub=scrub, balance=balance, warnings=warnings)
+
+    @app.get("/api/fs/<fsid>/overview")
+    def overview(fsid):
+        f = registry.get(fsid)
+        data, out_of_date = overviews.get(f.uuid, lambda: collect_overview(f))
+        return jsonify(**data, stale=out_of_date)
 
     # ---- subvolumes --------------------------------------------------------
 

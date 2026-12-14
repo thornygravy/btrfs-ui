@@ -384,27 +384,66 @@ async function viewOverview(root) {
     balT.set({ state: balance.state, progress: balance.progress, moving: balance.state === 'running' });
   }
   drawStatus(scrub0, balance0);
-  poll(async () => {
-    const [scrub, balance] = await Promise.all([
-      api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
-    drawStatus(scrub, balance);
-  }, 5000);
 
-  // Space, Allocation and Devices go in below Status once their commands are done. A "Loading…"
-  // box only appears if that takes a moment, so a quick load does not flicker.
+  // Space, Allocation and Devices go in below Status. A "Loading…" box only appears if that takes
+  // a moment, so a quick load does not flicker. The server keeps its last answer, so after the
+  // first visit they show at once; a copy that was out of date is swapped for a current one a
+  // few seconds later, and they are looked at again every so often while the page is open.
   const waiting = panel(h('p', { class: 'muted' }, 'Loading…'));
   const later = setTimeout(() => status.after(waiting), 400);
   status.classList.add('pending');
   append(root, status);
-  const arrive = (...nodes) => {
+  let mine = 0;            // the poll that belongs to this page; another page replaces it
+  let shown = [];          // the panels below Status
+  let shownKey = '';       // what they were drawn from, so an unchanged answer touches nothing
+  let busy = true;         // an answer is on its way
+  let nextLook = 0;
+  const draw = (nodes, key) => {
     clearTimeout(later);
     waiting.remove();
     status.classList.remove('pending');
-    status.after(...nodes);
+    if (key === shownKey) return;
+    shownKey = key;
+    const raw = nodes.map((n) => n.querySelector('details')).find(Boolean);
+    if (raw && shown.some((n) => n.querySelector('details')?.open)) raw.open = true;
+    if (shown[0]?.isConnected) {
+      shown[0].before(...nodes);
+      shown.forEach((n) => n.remove());
+    } else {
+      status.after(...nodes);
+    }
+    shown = nodes;
   };
-  slow.then(
-    (d) => arrive(...overviewPanels(d).filter(Boolean)),
-    (e) => arrive(...(e.message === 'Sign in required' ? [] : [panel(h('p', { class: 'err' }, e.message))])));
+  const arrived = (d) => {
+    // scrub and balance are shown in Status and change all the time, so they do not count here
+    draw(overviewPanels(d).filter(Boolean), JSON.stringify({ ...d, stale: 0, scrub: 0, balance: 0 }));
+    nextLook = Date.now() + (d.stale ? 0 : 15000);
+  };
+  const failed = (e) => {
+    draw(e.message === 'Sign in required' ? [] : [panel(h('p', { class: 'err' }, e.message))], 'error ' + e.message);
+    nextLook = Date.now() + 15000;
+  };
+  slow.then(arrived, failed).finally(() => { busy = false; });
+  const lookAgain = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const d = await api('GET', `/api/fs/${id}/overview`);
+      if (state.polls === mine) arrived(d);
+    } catch (e) {
+      if (state.polls === mine) failed(e);
+    } finally {
+      busy = false;
+    }
+  };
+
+  poll(async () => {
+    if (Date.now() >= nextLook) lookAgain();   // not waited for: it can be slow
+    const [scrub, balance] = await Promise.all([
+      api('GET', `/api/fs/${id}/scrub`), api('GET', `/api/fs/${id}/balance`)]);
+    drawStatus(scrub, balance);
+  }, 5000);
+  mine = state.polls;
 }
 
 function overviewPanels(d) {
