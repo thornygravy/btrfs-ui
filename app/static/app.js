@@ -1109,7 +1109,7 @@ async function viewMaintenance(root) {
 
 /* Settings */
 
-function viewSettings(root) {
+async function viewSettings(root) {
   const sess = state.session;
   function choice(label, key, options) {
     const sel = h('select', null, options.map(([v, l]) => h('option', { value: v, selected: v === state.settings[key] }, l)));
@@ -1190,6 +1190,7 @@ function viewSettings(root) {
       h('p', { class: 'muted' }, 'These settings are saved in this browser only.'),
       h('div', { class: 'row' }, reset)),
     section('Notifications', ...notifications),
+    await mqttSection(sess),
     section('About',
       kv([
         ['btrfs-ui', sess.version],
@@ -1198,6 +1199,100 @@ function viewSettings(root) {
         ['Schedules', sess.schedules ? 'Enabled' : 'Disabled (see the Schedules tab)'],
         ['Server Timezone', sess.timezone]
       ])));
+}
+
+// Settings → MQTT: the broker to publish to, and a live line saying whether it is connected.
+async function mqttSection(sess) {
+  let info;
+  try {
+    info = await api('GET', '/api/mqtt');
+  } catch (e) {
+    if (e.message === 'Sign in required') throw e;
+    return section('MQTT', h('p', { class: 'err' }, e.message));
+  }
+  const s = info.settings;
+  const lockedWhy = sess.readonly ? 'These cannot be changed in read-only mode.' : info.reason;
+  const off = !!lockedWhy;
+
+  const on = h('input', { type: 'checkbox', checked: s.enabled, disabled: off });
+  const host = h('input', { type: 'text', value: s.host, size: 28, placeholder: '192.168.1.10', disabled: off });
+  const port = h('input', { type: 'number', min: 1, max: 65535, value: s.port, disabled: off });
+  const user = h('input', { type: 'text', value: s.username, size: 20, autocomplete: 'off', disabled: off });
+  const pass = h('input', { type: 'password', size: 20, autocomplete: 'new-password', disabled: off,
+    placeholder: s.password_set ? 'Saved' : '' });
+  const tls = h('input', { type: 'checkbox', checked: s.tls, disabled: off });
+  const prefix = h('input', { type: 'text', value: s.prefix, size: 20, disabled: off });
+  const name = h('input', { type: 'text', value: s.device_name, size: 28, disabled: off });
+  const every = h('input', { type: 'number', min: 10, max: 3600, value: s.interval, disabled: off });
+
+  const status = h('span');
+  function drawStatus(st) {
+    const kind = { connected: 'ok', error: 'err', connecting: 'busy' }[st.state] || '';
+    status.className = 'state ' + kind;
+    status.textContent = {
+      off: 'Off',
+      connecting: `Connecting to ${st.broker}`,
+      connected: `Connected to ${st.broker}`,
+      error: st.error,
+    }[st.state];
+  }
+  drawStatus(info.status);
+  async function look() {
+    if (!status.isConnected) return;
+    drawStatus((await api('GET', '/api/mqtt')).status);
+  }
+
+  // A blank password keeps the saved one, unless there is no username any more.
+  const form = () => ({
+    enabled: on.checked, host: host.value.trim(), port: Number(port.value),
+    username: user.value.trim(), password: pass.value || (user.value.trim() ? null : ''),
+    tls: tls.checked, prefix: prefix.value.trim(), device_name: name.value.trim(),
+    interval: Number(every.value),
+  });
+
+  const save = h('button', { class: 'primary', disabled: off, onclick: async () => {
+    save.disabled = true;
+    try {
+      const saved = await api('PUT', '/api/mqtt', form());
+      pass.value = '';
+      pass.placeholder = saved.settings.password_set ? 'Saved' : '';
+      drawStatus(saved.status);
+      flash('Saved');
+      setTimeout(() => look().catch(() => {}), 1500);
+    } catch (e) {
+      flash(e.message, true);
+    }
+    save.disabled = off;
+  } }, 'Save');
+
+  const test = h('button', { onclick: async () => {
+    test.disabled = true;
+    try {
+      await api('POST', '/api/mqtt/test', form());
+      flash('Connected to the broker');
+    } catch (e) {
+      flash(e.message, true);
+    }
+    test.disabled = false;
+  } }, 'Test');
+
+  poll(look, 3000);
+  return section('MQTT',
+    h('p', { class: 'muted' }, 'Shows each pool in Home Assistant as sensors on one btrfs-ui device.'),
+    kv([
+      ['Status', status],
+      ['Enabled', h('label', { class: 'check' }, on, 'Publish to MQTT')],
+      ['Broker', host],
+      ['Port', port],
+      ['Username', user],
+      ['Password', pass],
+      ['Secure Connection', h('label', { class: 'check' }, tls, 'Use TLS')],
+      ['Discovery Prefix', prefix],
+      ['Device Name', name],
+      ['Update Every', h('span', null, every, ' seconds')],
+    ]),
+    lockedWhy ? h('p', { class: 'muted' }, lockedWhy) : null,
+    h('div', { class: 'row' }, save, test));
 }
 
 /* ---------- shell ---------- */

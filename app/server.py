@@ -14,6 +14,7 @@ from .config import Config
 from .fs import ApiError, Registry
 from .notify import Notifier, NotifyError
 from .schedules import Scheduler
+from .mqtt import MqttSettings, Publisher
 from .stale import StaleCache
 
 log = logging.getLogger("btrfs-ui")
@@ -536,6 +537,28 @@ def create_app(cfg=None):
 
     app.notifier = notifier = Notifier(cfg, registry)
     app.scheduler = scheduler = Scheduler(cfg, registry, collect_subvols, notify=notifier.notify)
+
+    app.mqtt_settings = mqtt_settings = MqttSettings(cfg.data_dir)
+    app.mqtt = mqtt = Publisher(registry, mqtt_settings, collect_overview, jobs, VERSION)
+
+    def mqtt_view():
+        return jsonify(settings=mqtt_settings.public(), status=mqtt.status(), reason=mqtt_settings.reason)
+
+    @app.get("/api/mqtt")
+    def mqtt_get():
+        return mqtt_view()
+
+    @app.put("/api/mqtt")
+    @mutating
+    def mqtt_save():
+        mqtt_settings.update(body())
+        mqtt.poke()
+        return mqtt_view()
+
+    @app.post("/api/mqtt/test")
+    def mqtt_test():
+        mqtt.test(body())
+        return jsonify(ok=True)
 
     @app.post("/api/notify/test")
     def notify_test():
