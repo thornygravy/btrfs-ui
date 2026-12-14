@@ -1196,7 +1196,7 @@ async function viewSettings(root) {
         ['btrfs-ui', sess.version],
         sess.btrfsProgs ? ['btrfs-progs', sess.btrfsProgs] : null,
         ['Permission Mode', sess.readonly ? 'Read-Only' : 'Read-Write'],
-        ['Schedules', sess.schedules ? 'Enabled' : 'Disabled (see the Schedules tab)'],
+        ['Schedules', sess.schedules ? 'Enabled' : 'Disabled'],
         ['Server Timezone', sess.timezone]
       ])));
 }
