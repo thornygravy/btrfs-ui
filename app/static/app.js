@@ -1232,7 +1232,7 @@ async function mqttSection(sess) {
     status.textContent = {
       off: 'Off',
       connecting: `Connecting to ${st.broker}`,
-      connected: `Connected to ${st.broker}`,
+      connected: `Connected`,
       error: st.error,
     }[st.state];
   }
