@@ -35,8 +35,34 @@ def clean_error(text):
     return "; ".join(lines) or "command failed"
 
 
+# `btrfs scrub status` fails with this message when another one is reading the same scrub
+# status file at that moment. The Overview, the scrub box, schedules, notifications and MQTT
+# all ask for it, so they take turns, and a clash with something outside btrfs-ui is retried.
+SCRUB_BUSY = "failed to open status file: Resource temporarily unavailable"
+SCRUB_TRIES = 4
+_scrub_status_turns = {}   # mount point -> Lock
+
+
+def _is_scrub_status(args):
+    return len(args) >= 4 and list(args[1:3]) == ["scrub", "status"]
+
+
 def run(args, timeout=60, check=True):
     """Run a command, return (returncode, stdout, stderr)."""
+    if not _is_scrub_status(args):
+        return _run(args, timeout, check)
+    with _scrub_status_turns.setdefault(args[-1], threading.Lock()):
+        for attempt in range(SCRUB_TRIES):
+            rc, out, err = _run(args, timeout, False)
+            if SCRUB_BUSY not in err or attempt == SCRUB_TRIES - 1:
+                break
+            time.sleep(0.15)
+    if check and rc != 0:
+        raise CmdError(clean_error(err or out), rc)
+    return rc, out, err
+
+
+def _run(args, timeout, check):
     try:
         p = subprocess.run(
             args, capture_output=True, text=True, errors="replace",
