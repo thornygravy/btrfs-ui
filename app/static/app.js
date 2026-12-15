@@ -861,7 +861,7 @@ async function viewSchedules(root) {
       parts.push(h('div', { class: 'panel warn' }, 'Read-only mode is on, so schedules are shown but will not run.'));
     }
     if (o.enabled) {
-      parts.push(panel('Schedules', mine.length
+      parts.push(section('Schedules', mine.length
         ? h('table', { class: 'cards' },
           h('thead', null, h('tr', null, ['Task', 'Frequency', 'Last Run', 'Next Run', ''].map((t) => h('th', null, t)))),
           h('tbody', null, mine.map(ruleRow)))
