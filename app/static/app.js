@@ -861,12 +861,12 @@ async function viewSchedules(root) {
       parts.push(h('div', { class: 'panel warn' }, 'Read-only mode is on, so schedules are shown but will not run.'));
     }
     if (o.enabled) {
-      parts.push(panel(mine.length
+      parts.push(panel('Schedules', mine.length
         ? h('table', { class: 'cards' },
           h('thead', null, h('tr', null, ['Task', 'Frequency', 'Last Run', 'Next Run', ''].map((t) => h('th', null, t)))),
           h('tbody', null, mine.map(ruleRow)))
         : h('p', { class: 'muted' }, 'No schedules yet for this filesystem.')));
-      parts.push(section('Recent runs', log.length
+      parts.push(section('Task History', log.length
         ? h('table', { class: 'cards' }, h('tbody', null, log.map((e) => h('tr', null,
           h('td', { class: 'nowrap' }, fmtTime(e.time_text)),
           h('td', { class: 'title' }, e.what),
