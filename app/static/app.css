@@ -113,6 +113,11 @@ a { color: var(--accent); }
   padding: 1.1429rem 1.2857rem; box-shadow: var(--shadow);
 }
 .panel > :last-child { margin-bottom: 0; }
+/* A thin line under each card's title, running across the whole card. */
+.panel > h2:first-child {
+  margin: -1.1429rem -1.2857rem 1.2143rem; padding: 1.1429rem 1.2857rem 0.7143rem;
+  border-bottom: 1px solid var(--line);
+}
 /* A wide table scrolls inside its panel instead of widening the page (larger text sizes). */
 .panel { overflow-x: auto; }
 
