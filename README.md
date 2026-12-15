@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/logo.png" alt="btrfs-ui logo" height="120">
+  <img src="docs/logo.png" alt="btrfs-ui logo" height="100">
 </p>
 
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
-    <img src="docs/wordmark-light.png" alt="btrfs-ui" height="64">
+    <img src="docs/wordmark-light.png" alt="btrfs-ui" height="48">
   </picture>
 </h1><br>
 
