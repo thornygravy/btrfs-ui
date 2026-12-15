@@ -5,7 +5,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
-    <img src="docs/wordmark-light.png" alt="btrfs-ui" height="48">
+    <img src="docs/wordmark-light.png" alt="btrfs-ui" height="64">
   </picture>
 </h1><br>
 
