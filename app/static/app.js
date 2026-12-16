@@ -1282,14 +1282,14 @@ async function mqttSection(sess) {
     kv([
       ['Status', status],
       ['Enabled', h('label', { class: 'check' }, on)],
-      ['Secure Connection', h('label', { class: 'check' }, tls, 'TLS')],
+      ['TLS', h('label', { class: 'check' }, tls)],
       ['Broker', host],
       ['Port', port],
       ['Username', user],
       ['Password', pass],
       ['Discovery Prefix', prefix],
       ['Device Name', name],
-      ['Update Every', h('span', null, every, ' seconds')],
+      ['Update Frequency', h('span', null, every, ' seconds')],
     ]),
     lockedWhy ? h('p', { class: 'muted' }, lockedWhy) : null,
     h('div', { class: 'row' }, save, test));
