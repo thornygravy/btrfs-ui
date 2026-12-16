@@ -211,7 +211,7 @@ class Notifier:
             # Running now, and not running (or a different scrub) at the last look.
             if self.wants("scrub_started") and (not before[0] or started != before[1]):
                 name = f.label or f.primary.mount_point
-                self.notify("scrub_started", f"Scrub started on {name}",
+                self.notify("scrub_started", f"btrfs-ui: Scrub started on {name}",
                             f"A scrub started on {name}. The disks will be busy and slower until it finishes.", name)
             return
         was_running, started_before = before
@@ -226,12 +226,12 @@ class Notifier:
         name = f.label or f.primary.mount_point
         if errors.strip().lower() == "no errors found":
             if self.wants("scrub_ok"):
-                self.notify("scrub_ok", f"Scrub finished on {name}",
+                self.notify("scrub_ok", f"btrfs-ui: Scrub successful on {name}",
                             f"The scrub on {name} finished with no errors.", name)
         else:
             counts = [f"{k.lower()} {pairs[k]}" for k in ("Corrected", "Uncorrectable", "Unverified")
                       if k in pairs]
             bad = pairs.get("Uncorrectable", "0").strip() not in ("0", "")
-            self.notify("scrub_errors", f"Scrub found {'uncorrectable ' if bad else ''}errors on {name}",
+            self.notify("scrub_errors", f"btrfs-ui: Scrub found {'uncorrectable ' if bad else ''}errors on {name}",
                         f"The scrub on {name} finished with errors: {errors}"
                         + (f" ({', '.join(counts)})." if counts else "."), name)
