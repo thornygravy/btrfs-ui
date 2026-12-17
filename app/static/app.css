@@ -242,6 +242,10 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .state.err { color: var(--danger); }
 .state.warn { color: var(--warn); }
 .state.busy { color: var(--fg); font-weight: 700; }
+/* A card title with a button at the right end. */
+.panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8571rem; }
+.panel-head h2 { margin: 0; }
+.panel-head button.link { margin-right: -0.6429rem; }
 h2:has(> .state) { display: flex; align-items: baseline; }
 h2 > .state { margin-left: auto; padding-left: 0.7143rem; font-size: 0.9286rem; }
 .task + .task { margin-top: 1.2857rem; }

@@ -36,7 +36,7 @@ USAGE_FIELDS = (("data_usage", "data"), ("metadata_usage", "metadata"))
 TRIM_TIMEOUT = 3600
 FREQUENCIES = ("hourly", "daily", "weekly", "monthly")
 MAX_RULES = 50
-HISTORY_LIMIT = 200
+HISTORY_LIMIT = 20   # runs kept in the history, for each filesystem
 PREFIX = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 CLOCK = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 STAMP = "%Y-%m-%d_%H%M"
@@ -184,6 +184,18 @@ def _stored_rule_ok(r):
 
 # ---- storage ---------------------------------------------------------------
 
+def _newest(history):
+    """The last HISTORY_LIMIT runs of each filesystem, in their original order."""
+    counts, keep = {}, []
+    for entry in reversed(history):
+        n = counts.get(entry.get("fs"), 0)
+        if n < HISTORY_LIMIT:
+            counts[entry.get("fs")] = n + 1
+            keep.append(entry)
+    keep.reverse()
+    return keep
+
+
 class Store:
     """The rules and a short run history, in one JSON file."""
 
@@ -224,11 +236,11 @@ class Store:
             self.reason = f"{self.path} has an unexpected format. Fix or remove it, then restart."
             return
         self.rules = rules
-        self.history = [h for h in history if isinstance(h, dict)][-HISTORY_LIMIT:]
+        self.history = _newest([h for h in history if isinstance(h, dict)])
 
     def save(self):
         with self.lock:
-            payload = {"version": 1, "rules": self.rules, "history": self.history[-HISTORY_LIMIT:]}
+            payload = {"version": 1, "rules": self.rules, "history": _newest(self.history)}
             fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".schedules-", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -323,7 +335,7 @@ class Scheduler:
                 rule["last_run"], rule["last_status"], rule["last_message"] = now_ts, status, message
                 if slot_ts is not None:
                     rule["handled"] = slot_ts
-                self.store.history.append(entry)
+                self.store.history = _newest(self.store.history + [entry])
                 self.store.save()
             log.info("schedule %s (%s): %s: %s", rule["id"], self.label(rule), status, message)
             if trigger == "schedule" and status == "error" and self._notify:
@@ -488,6 +500,14 @@ class Scheduler:
             self.store.rules.remove(self._find(rule_id))
             self.store.save()
 
+    def clear_history(self, fs):
+        self._require_enabled()
+        if not isinstance(fs, str) or not fs:
+            raise ApiError("Which filesystem?")
+        with self.store.lock:
+            self.store.history = [h for h in self.store.history if h.get("fs") != fs]
+            self.store.save()
+
     def run_now(self, rule_id):
         self._require_enabled()
         rule = self._find(rule_id)
@@ -505,7 +525,7 @@ class Scheduler:
                 item["last_text"] = _fmt(r.get("last_run"))
                 rules.append(item)
             history = [dict(h, time_text=_fmt(h.get("time")))
-                       for h in reversed(self.store.history[-60:])]
+                       for h in reversed(self.store.history)]
         return {
             "enabled": self.store.enabled, "reason": self.store.reason,
             "missing": self.store.missing,

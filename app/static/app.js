@@ -797,7 +797,7 @@ function whenText(r) {
   const [hour, minute] = r.time.split(':').map(Number);
   const at = fmtClock(hour, minute);
   if (r.frequency === 'hourly') return `Every hour at :${r.time.slice(3)}`;
-  if (r.frequency === 'daily') return `Every day at ${at}`;
+  if (r.frequency === 'daily') return `Daily at ${at}`;
   if (r.frequency === 'weekly') return `Every ${WEEKDAYS[r.weekday]} at ${at}`;
   return `Monthly on day ${r.monthday} at ${at}`;
 }
@@ -847,7 +847,7 @@ async function viewSchedules(root) {
   function draw(o) {
     ro = o.readonly;
     const mine = o.rules.filter((r) => r.fs === id);
-    const log = o.history.filter((e) => e.fs === id).slice(0, 30);
+    const log = o.history.filter((e) => e.fs === id);
     newBtn.disabled = !o.enabled || o.readonly;
     const parts = [];
     if (!o.enabled) {
@@ -866,7 +866,8 @@ async function viewSchedules(root) {
           h('thead', null, h('tr', null, ['Task', 'Frequency', 'Last Run', 'Next Run', ''].map((t) => h('th', null, t)))),
           h('tbody', null, mine.map(ruleRow)))
         : h('p', { class: 'muted' }, 'No schedules yet for this filesystem.')));
-      parts.push(section('Task History', log.length
+      const clearBtn = h('button', { class: 'link', disabled: o.readonly || !log.length, onclick: clearHistory }, 'Clear');
+      parts.push(panel(h('div', { class: 'panel-head' }, h('h2', null, 'History'), clearBtn), log.length
         ? h('table', { class: 'cards' }, h('tbody', null, log.map((e) => h('tr', null,
           h('td', { class: 'nowrap' }, fmtTime(e.time_text)),
           h('td', { class: 'title' }, e.what),
@@ -902,6 +903,15 @@ async function viewSchedules(root) {
       submit: 'Delete', danger: true,
     });
     if (ok) perform(() => api('POST', `/api/schedules/${r.id}/delete`, {}), 'Schedule deleted');
+  }
+
+  async function clearHistory() {
+    const ok = await ask({
+      title: 'Clear history?',
+      message: 'This removes every run listed under History. Your schedules are not affected.',
+      submit: 'Clear', danger: true,
+    });
+    if (ok) perform(() => api('POST', '/api/schedules/history/clear', { fs: id }), 'History cleared');
   }
 
   async function createDialog() {

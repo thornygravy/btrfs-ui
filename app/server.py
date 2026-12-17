@@ -599,6 +599,12 @@ def create_app(cfg=None):
     def schedules_run(rule_id):
         return jsonify(result=scheduler.run_now(rule_id))
 
+    @app.post("/api/schedules/history/clear")
+    @mutating
+    def schedules_clear_history():
+        scheduler.clear_history(body().get("fs"))
+        return jsonify(ok=True)
+
     @app.post("/api/schedules/<rule_id>/delete")
     @mutating
     def schedules_delete(rule_id):

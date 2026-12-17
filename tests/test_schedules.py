@@ -311,7 +311,8 @@ def test_read_only_mode_blocks_every_change_and_never_runs(srunner, pool, tmp_pa
     c = make_client(pool, BTRFS_UI_DATA_DIR=str(tmp_path / "d"), BTRFS_UI_READONLY="1")
     assert c.get("/api/schedules").get_json()["readonly"] is True
     for path in ("/api/schedules", "/api/schedules/x/enabled", "/api/schedules/x/run",
-                 "/api/schedules/x/delete"):
+                 "/api/schedules/x/delete",
+                 "/api/schedules/history/clear"):
         assert c.post(path, json={}, headers=H).status_code == 403
     assert c.application.scheduler.tick(time.time() + 10 ** 7) == []
 
@@ -597,6 +598,50 @@ def test_history_is_trimmed(client, srunner, monkeypatch):
         client.post(f"/api/schedules/{r['id']}/run", json={}, headers=H)
     saved = json.loads((client.data_dir / "schedules.json").read_text())
     assert len(saved["history"]) == 5
+
+
+def test_history_is_twenty_runs_by_default():
+    assert S.HISTORY_LIMIT == 20
+
+
+def test_history_keeps_the_newest_runs_of_each_filesystem(monkeypatch):
+    monkeypatch.setattr(S, "HISTORY_LIMIT", 3)
+    history = [{"fs": "a", "n": i} for i in range(5)] + [{"fs": "b", "n": 0}, {"fs": "a", "n": 5}]
+    assert [(h["fs"], h["n"]) for h in S._newest(history)] == [("a", 3), ("a", 4), ("b", 0), ("a", 5)]
+
+
+def test_a_long_saved_history_is_cut_down_when_loaded(tmp_path, monkeypatch):
+    monkeypatch.setattr(S, "HISTORY_LIMIT", 3)
+    (tmp_path / "schedules.json").write_text(json.dumps(
+        {"rules": [], "history": [{"fs": "a", "n": i} for i in range(10)]}))
+    assert [h["n"] for h in S.Store(str(tmp_path)).history] == [7, 8, 9]
+
+
+def test_clear_history_only_clears_that_filesystem(client):
+    r = client.post("/api/schedules", json={"type": "scrub", "fs": UUID, "frequency": "weekly",
+                                            "weekday": 6, "time": "02:00"}, headers=H).get_json()["rule"]
+    client.post(f"/api/schedules/{r['id']}/run", json={}, headers=H)
+    other = {"time": 1, "fs": "other", "rule": "x", "what": "Scrub", "status": "ok",
+             "message": "", "trigger": "schedule"}
+    sched(client).store.history.append(other)
+    before = client.get("/api/schedules").get_json()
+    assert {e["fs"] for e in before["history"]} == {UUID, "other"}
+    assert client.post("/api/schedules/history/clear", json={"fs": UUID}, headers=H).get_json() == {"ok": True}
+    after = client.get("/api/schedules").get_json()
+    assert [e["fs"] for e in after["history"]] == ["other"]
+    assert [e["fs"] for e in json.loads((client.data_dir / "schedules.json").read_text())["history"]] == ["other"]
+    # the schedule itself, and what it last did, are left alone
+    assert after["rules"] == before["rules"] and after["rules"][0]["last_status"]
+
+
+def test_clear_history_needs_a_filesystem(client):
+    assert client.post("/api/schedules/history/clear", json={}, headers=H).status_code == 400
+    assert client.post("/api/schedules/history/clear", json={"fs": 5}, headers=H).status_code == 400
+
+
+def test_clear_history_is_refused_when_schedules_are_off(srunner, pool, tmp_path):
+    c = make_client(pool, BTRFS_UI_DATA_DIR=str(tmp_path / "nope"))
+    assert c.post("/api/schedules/history/clear", json={"fs": UUID}, headers=H).status_code == 400
 
 
 def test_the_background_thread_only_starts_when_it_can_work(srunner, pool, tmp_path):
