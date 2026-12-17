@@ -808,7 +808,7 @@ function ruleName(r) {
 
 // The grey line under a task's name.
 function ruleDetail(r) {
-  if (r.type === 'snapshot') return `${r.dest}/${r.prefix}-…, keep ${r.keep}`;
+  if (r.type === 'snapshot') return h('span', { class: 'mono' }, r.source);
   if (r.type !== 'balance') return null;
   const parts = [];
   if (r.data_usage != null) parts.push(`data chunks under ${r.data_usage}% full`);
@@ -828,7 +828,7 @@ async function viewSchedules(root) {
   function ruleRow(r) {
     return h('tr', null,
       h('td', { class: 'title' },
-        r.type === 'snapshot' ? h('span', null, 'Snapshot of ', h('span', { class: 'mono' }, r.source)) : ruleName(r),
+        r.type === 'snapshot' ? 'Snapshot' : ruleName(r),
         ruleDetail(r) ? h('div', { class: 'muted' }, ruleDetail(r)) : null),
       h('td', { 'data-label': 'Frequency' }, whenText(r)),
       h('td', { class: 'nowrap', 'data-label': 'Last Run' },
@@ -839,6 +839,7 @@ async function viewSchedules(root) {
         h('button', { class: 'link', disabled: ro, onclick: () => runNow(r) }, 'Run'),
         h('button', { class: 'link', disabled: ro, onclick: () => setEnabled(r, !r.enabled) },
           r.enabled ? 'Pause' : 'Resume'),
+        h('button', { class: 'link', disabled: ro, onclick: () => scheduleDialog(r) }, 'Edit'),
         h('button', { class: 'link danger', disabled: ro, onclick: () => remove(r) }, 'Delete')));
   }
 
@@ -914,44 +915,50 @@ async function viewSchedules(root) {
     if (ok) perform(() => api('POST', '/api/schedules/history/clear', { fs: id }), 'History cleared');
   }
 
-  async function createDialog() {
+  // One form for a new schedule and for changing one; `rule` fills it in with what the schedule has now.
+  async function scheduleDialog(rule) {
     const subs = (await api('GET', `/api/fs/${id}/subvolumes`)).subvolumes
       .filter((s) => s.abs && !SNAPPER_PATH.test(s.path));
     const snap = { name: 'type', is: ['snapshot'] };
     const bal = { name: 'type', is: ['balance'] };
+    const had = (type, key, fallback) => (rule && rule.type === type ? rule[key] ?? '' : fallback);
+    const minute = rule ? Number(rule.time.slice(3)) : 0;
     const r = await ask({
-      title: 'Create Schedule',
+      title: rule ? 'Edit Schedule' : 'Create Schedule',
       fields: [
-        { name: 'type', label: 'What to run', type: 'select', value: 'snapshot',
+        { name: 'type', label: 'Task', type: 'select', value: rule ? rule.type : 'snapshot',
           options: [['snapshot', 'Snapshot with automatic cleanup'], ['scrub', 'Scrub'],
             ['balance', 'Balance'], ['trim', 'Trim (SSDs)']] },
-        { name: 'source', label: 'Subvolume', type: 'select', showIf: snap,
+        { name: 'source', label: 'Subvolume', type: 'select', showIf: snap, value: rule?.source,
           options: subs.map((s) => [s.path, s.path]) },
         { name: 'prefix', label: 'Name prefix', placeholder: 'defaults to the subvolume name', showIf: snap,
+          value: had('snapshot', 'prefix', ''),
           hint: 'Snapshots are saved in the top-level snapshots folder, named prefix-YYYY-MM-DD_HHMM. Only snapshots with this name pattern are ever cleaned up.' },
-        { name: 'keep', label: 'Keep the newest', type: 'number', value: 7, required: true, showIf: snap,
+        { name: 'keep', label: 'Keep the newest', type: 'number', value: had('snapshot', 'keep', 7), required: true, showIf: snap,
           hint: 'Older snapshots made by this schedule are deleted after each run.' },
-        { name: 'data_usage', label: 'Data chunks under (% full)', type: 'number', value: 10, showIf: bal,
+        { name: 'data_usage', label: 'Data chunks under (% full)', type: 'number', value: had('balance', 'data_usage', 10), showIf: bal,
           hint: 'Only chunks less full than this are rewritten, so it stays gentle. Leave it empty to skip data.' },
-        { name: 'metadata_usage', label: 'Metadata chunks under (% full)', type: 'number', value: 5, showIf: bal,
+        { name: 'metadata_usage', label: 'Metadata chunks under (% full)', type: 'number', value: had('balance', 'metadata_usage', 5), showIf: bal,
           hint: 'Fill in at least one of the two.' },
-        { name: 'frequency', label: 'How often', type: 'select', value: 'daily',
+        { name: 'frequency', label: 'How often', type: 'select', value: rule ? rule.frequency : 'daily',
           options: [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']] },
-        { name: 'minute', label: 'Minute past the hour', type: 'number', value: 0, required: true,
+        { name: 'minute', label: 'Minute past the hour', type: 'number', value: rule?.frequency === 'hourly' ? minute : 0, required: true,
           showIf: { name: 'frequency', is: ['hourly'] } },
-        { name: 'weekday', label: 'Day of the week', type: 'select', value: '6',
+        { name: 'weekday', label: 'Day of the week', type: 'select', value: rule?.frequency === 'weekly' ? String(rule.weekday) : '6',
           options: WEEKDAYS.map((d, i) => [String(i), d]), showIf: { name: 'frequency', is: ['weekly'] } },
-        { name: 'monthday', label: 'Day of the month', type: 'number', value: 1, required: true,
+        { name: 'monthday', label: 'Day of the month', type: 'number', value: rule?.frequency === 'monthly' ? rule.monthday : 1, required: true,
           hint: '1 to 28.', showIf: { name: 'frequency', is: ['monthly'] } },
-        { name: 'time', label: 'At', type: 'time', value: '03:00', required: true,
+        { name: 'time', label: 'At', type: 'time', value: rule && rule.frequency !== 'hourly' ? rule.time : '03:00', required: true,
           showIf: { name: 'frequency', is: ['daily', 'weekly', 'monthly'] } },
       ],
-      submit: 'Create',
+      submit: rule ? 'Save' : 'Create',
     });
-    if (r) perform(() => api('POST', '/api/schedules', { ...r, fs: id }), 'Schedule Created');
+    if (!r) return;
+    if (rule) perform(() => api('POST', `/api/schedules/${rule.id}/edit`, { ...r, fs: id }), 'Schedule Saved');
+    else perform(() => api('POST', '/api/schedules', { ...r, fs: id }), 'Schedule Created');
   }
 
-  const newBtn = h('button', { class: 'primary', onclick: createDialog }, 'Create Schedule');
+  const newBtn = h('button', { class: 'primary', onclick: () => scheduleDialog() }, 'Create Schedule');
   append(root, h('div', { class: 'toolbar' }, h('span', { class: 'spacer' }), newBtn), box);
   await refresh(true);
   poll(() => refresh(), 15000);

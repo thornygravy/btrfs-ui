@@ -586,6 +586,11 @@ def create_app(cfg=None):
     def schedules_create():
         return jsonify(rule=scheduler.create(body()))
 
+    @app.post("/api/schedules/<rule_id>/edit")
+    @mutating
+    def schedules_edit(rule_id):
+        return jsonify(rule=scheduler.update(rule_id, body()))
+
     @app.post("/api/schedules/<rule_id>/enabled")
     @mutating
     def schedules_enabled(rule_id):

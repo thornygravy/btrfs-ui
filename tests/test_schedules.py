@@ -312,7 +312,7 @@ def test_read_only_mode_blocks_every_change_and_never_runs(srunner, pool, tmp_pa
     assert c.get("/api/schedules").get_json()["readonly"] is True
     for path in ("/api/schedules", "/api/schedules/x/enabled", "/api/schedules/x/run",
                  "/api/schedules/x/delete",
-                 "/api/schedules/history/clear"):
+                 "/api/schedules/x/edit", "/api/schedules/history/clear"):
         assert c.post(path, json={}, headers=H).status_code == 403
     assert c.application.scheduler.tick(time.time() + 10 ** 7) == []
 
@@ -642,6 +642,87 @@ def test_clear_history_needs_a_filesystem(client):
 def test_clear_history_is_refused_when_schedules_are_off(srunner, pool, tmp_path):
     c = make_client(pool, BTRFS_UI_DATA_DIR=str(tmp_path / "nope"))
     assert c.post("/api/schedules/history/clear", json={"fs": UUID}, headers=H).status_code == 400
+
+
+# ---- editing a schedule -----------------------------------------------------------
+
+def edit(c, rule_id, **kw):
+    return c.post(f"/api/schedules/{rule_id}/edit", json=snapshot_body(**kw), headers=H)
+
+
+def test_edit_changes_the_settings_and_keeps_the_schedules_identity(client):
+    r = create(client)
+    sched(client).store.rules[0].update(last_run=123.0, last_status="ok", last_message="done")
+    client.post(f"/api/schedules/{r['id']}/enabled", json={"enabled": False}, headers=H)
+    res = edit(client, r["id"], prefix="other", keep=9, frequency="weekly", weekday=2, time="05:30")
+    assert res.status_code == 200
+    got = res.get_json()["rule"]
+    assert (got["id"], got["created"], got["enabled"]) == (r["id"], r["created"], False)
+    assert (got["prefix"], got["keep"], got["frequency"], got["weekday"], got["time"]) == (
+        "other", 9, "weekly", 2, "05:30")
+    assert (got["last_run"], got["last_status"], got["last_message"]) == (123.0, "ok", "done")
+    saved = json.loads((client.data_dir / "schedules.json").read_text())["rules"]
+    assert saved == [got]
+
+
+def test_edit_can_change_the_task(client):
+    r = create(client)
+    url = f"/api/schedules/{r['id']}/edit"
+    got = client.post(url, json={"type": "scrub", "fs": UUID, "frequency": "monthly", "monthday": 3,
+                                 "time": "02:00"}, headers=H).get_json()["rule"]
+    assert got["type"] == "scrub" and not {"source", "dest", "prefix", "keep"} & set(got)
+    got = client.post(url, json={"type": "balance", "fs": UUID, "frequency": "hourly", "minute": 20,
+                                 "data_usage": 10}, headers=H).get_json()["rule"]
+    assert got["type"] == "balance" and got["data_usage"] == 10 and got["time"] == "00:20"
+    got = client.post(url, json=snapshot_body(), headers=H).get_json()["rule"]
+    assert got["type"] == "snapshot" and got["dest"] == "snapshots" and "data_usage" not in got
+    assert len(sched(client).store.rules) == 1
+
+
+def test_edit_keeps_the_snapshot_folder_of_an_older_schedule(client):
+    r = create(client)
+    sched(client).store.rules[0]["dest"] = "snaps"   # made before the folder was fixed
+    got = edit(client, r["id"], keep=5).get_json()["rule"]
+    assert got["dest"] == "snaps" and got["keep"] == 5
+
+
+def test_edit_only_restarts_the_clock_when_the_time_changes(client):
+    r = create(client)
+    sched(client).store.rules[0]["handled"] = 1.0
+    edit(client, r["id"], keep=5)
+    assert sched(client).store.rules[0]["handled"] == 1.0
+    edit(client, r["id"], keep=5, time="04:00")
+    assert sched(client).store.rules[0]["handled"] > time.time() - 10
+
+
+def test_edit_cannot_take_another_schedules_name(client):
+    create(client, prefix="a")
+    b = create(client, prefix="b")
+    res = edit(client, b["id"], prefix="a")
+    assert res.status_code == 400 and "already exists" in res.get_json()["error"]
+    assert sched(client).store.rules[1]["prefix"] == "b"
+    assert edit(client, b["id"], prefix="b", keep=2).status_code == 200   # its own name is fine
+
+
+def test_a_bad_edit_changes_nothing(client):
+    r = create(client)
+    before = json.dumps(sched(client).store.rules[0], sort_keys=True)
+    assert edit(client, r["id"], keep=0).status_code == 400
+    assert edit(client, r["id"], frequency="yearly").status_code == 400
+    assert edit(client, r["id"], source="@nope").status_code == 400
+    assert json.dumps(sched(client).store.rules[0], sort_keys=True) == before
+    assert edit(client, "nope").status_code == 404
+
+
+def test_edit_cannot_move_a_schedule_to_another_filesystem(client):
+    r = create(client)
+    assert edit(client, r["id"], fs="something-else").get_json()["rule"]["fs"] == UUID
+
+
+def test_edit_is_refused_when_schedules_are_off(srunner, pool, tmp_path):
+    c = make_client(pool, BTRFS_UI_DATA_DIR=str(tmp_path / "nope"))
+    res = c.post("/api/schedules/x/edit", json=snapshot_body(), headers=H)
+    assert res.status_code == 400 and "not available" in res.get_json()["error"]
 
 
 def test_the_background_thread_only_starts_when_it_can_work(srunner, pool, tmp_path):

@@ -459,30 +459,54 @@ class Scheduler:
             rule.update(usage)
         return rule
 
+    def _check_snapshot_rule(self, rule, skip=None):
+        """A snapshot schedule must be the only one with its source, folder and name prefix, and
+        its folder must exist. `skip` is the rule being edited, which may keep its own name."""
+        if rule["type"] != "snapshot":
+            return
+        if any(r is not skip and r["type"] == "snapshot" and (r["fs"], r["source"], r["dest"], r["prefix"]) ==
+               (rule["fs"], rule["source"], rule["dest"], rule["prefix"]) for r in self.store.rules):
+            raise ApiError("A schedule with the same source, destination and name prefix "
+                           "already exists. Use a different prefix.")
+        folder = self.registry.get(rule["fs"]).resolve(rule["dest"], must_exist=False)
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            raise ApiError(f"Could not create the '{rule['dest']}' folder: {e.strerror or e}")
+
     def create(self, data):
         self._require_enabled()
         rule = self.validate(data)
         with self.store.lock:
             if len(self.store.rules) >= MAX_RULES:
                 raise ApiError(f"At most {MAX_RULES} schedules")
-            if rule["type"] == "snapshot" and any(
-                    r["type"] == "snapshot" and (r["fs"], r["source"], r["dest"], r["prefix"]) ==
-                    (rule["fs"], rule["source"], rule["dest"], rule["prefix"])
-                    for r in self.store.rules):
-                raise ApiError("A schedule with the same source, destination and name prefix "
-                               "already exists. Use a different prefix.")
-            if rule["type"] == "snapshot":
-                folder = self.registry.get(rule["fs"]).resolve(rule["dest"], must_exist=False)
-                try:
-                    os.makedirs(folder, exist_ok=True)
-                except OSError as e:
-                    raise ApiError(f"Could not create the '{rule['dest']}' folder: {e.strerror or e}")
+            self._check_snapshot_rule(rule)
             now = time.time()
             rule.update(id=secrets.token_hex(4), created=now, handled=now,
                         last_run=None, last_status=None, last_message=None)
             self.store.rules.append(rule)
             self.store.save()
         return rule
+
+    def update(self, rule_id, data):
+        """Change everything about a schedule except which filesystem it belongs to. It keeps its
+        id, whether it is paused, and what it last did."""
+        self._require_enabled()
+        rule = self.validate(dict(data, fs=self._find(rule_id)["fs"]))
+        with self.store.lock:
+            old = self._find(rule_id)
+            if rule["type"] == "snapshot" and old["type"] == "snapshot":
+                rule["dest"] = old["dest"]   # a schedule keeps the folder it already saves in
+            self._check_snapshot_rule(rule, skip=old)
+            keep = {k: old.get(k) for k in ("id", "created", "handled", "last_run", "last_status", "last_message")}
+            if any(rule.get(k) != old.get(k) for k in ("frequency", "time", "weekday", "monthday")):
+                keep["handled"] = time.time()   # a new time starts from now, with nothing to catch up on
+            rule.update(keep, enabled=old["enabled"])
+            old.update(rule)
+            for k in set(old) - set(rule):
+                del old[k]
+            self.store.save()
+        return old
 
     def set_enabled(self, rule_id, enabled):
         self._require_enabled()
