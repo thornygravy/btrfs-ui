@@ -164,7 +164,7 @@ def test_the_message_says_what_was_corrected_and_what_was_not():
     assert "uncorrectable" not in title
     assert message.endswith("csum=1536 (corrected 1536, uncorrectable 0, unverified 0).")
     _, title, message, _ = finish("12")
-    assert title == "Scrub found uncorrectable errors on tank"
+    assert title == "btrfs-ui: Scrub found uncorrectable errors on tank"
     assert "uncorrectable 12" in message
 
 
