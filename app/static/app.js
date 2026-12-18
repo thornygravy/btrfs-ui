@@ -523,7 +523,9 @@ const SNAPPER_PATH = /(^|\/)\.snapshots\/\d+\/snapshot$/;
 
 async function viewSubvolumes(root) {
   const d = await api('GET', `/api/fs/${state.fsId}/subvolumes`);
-  const all = d.subvolumes;
+  const subvols = d.subvolumes.filter((s) => !s.snapshot);
+  const snaps = d.subvolumes.filter((s) => s.snapshot);
+  const pathOf = new Map(d.subvolumes.filter((s) => s.uuid).map((s) => [s.uuid, s.path]));
   // keep the filter across refreshes (every action re-renders the view)
   const hideSnapper = h('input', { type: 'checkbox', checked: state.svHide !== false });
   const filter = h('input', { type: 'search', placeholder: 'Filter by path', value: state.svFilter || '' });
@@ -532,34 +534,44 @@ async function viewSubvolumes(root) {
 
   function drawRows() {
     const q = filter.value.trim().toLowerCase();
-    const rows = all.filter((s) =>
+    const rows = snaps.filter((s) =>
       (!hideSnapper.checked || !SNAPPER_PATH.test(s.path)) && (!q || s.path.toLowerCase().includes(q)));
-    count.textContent = `${rows.length} of ${all.length}`;
-    tbody.replaceChildren(...rows.map(subvolRow));
+    count.textContent = `${rows.length} of ${snaps.length}`;
+    tbody.replaceChildren(...rows.map(snapshotRow));
     if (!rows.length) {
-      tbody.append(h('tr', null, h('td', { colspan: 6, class: 'muted wide' }, 'No subvolumes match.')));
+      tbody.append(h('tr', null, h('td', { colspan: 7, class: 'muted wide' },
+        snaps.length ? 'No snapshots match.' : 'No snapshots.')));
     }
   }
 
-  function subvolRow(s) {
+  const sizeCell = (s) => (!d.quotas ? null : h('td', { class: 'num', 'data-label': 'Size' }, s.referenced != null
+    ? h('span', null, fmtBytes(s.referenced), h('div', { class: 'muted' }, fmtBytes(s.exclusive) + ' excl.')) : ''));
+
+  const flagsCell = (s) => {
     const flags = [];
-    if (s.readonly) flags.push(badge('read-only'));
+    if (s.snapshot ? !s.readonly : s.readonly) flags.push(badge(s.snapshot ? 'writable' : 'read-only'));
     if (s.default) flags.push(badge('default', 'accent'));
     if (s.mounted) flags.push(badge('mounted', 'ok'));
-    return h('tr', null,
-      h('td', { class: 'mono title' }, s.path),
-      h('td', { 'data-label': 'ID' }, s.id),
-      h('td', { 'data-label': 'Type' }, s.snapshot ? 'snapshot' : 'subvolume',
-        s.created ? h('div', { class: 'muted' }, fmtTime(s.created)) : null),
-      h('td', { class: 'num', 'data-label': 'Size' }, s.referenced != null
-        ? h('span', null, fmtBytes(s.referenced), h('div', { class: 'muted' }, fmtBytes(s.exclusive) + ' excl.')) : ''),
-      h('td', { class: 'wide' }, flags),
-      h('td', { class: 'actions wide' },
-        h('button', { class: 'link', disabled: !s.abs, onclick: () => snapshotDialog(s) }, 'Snapshot'),
-        h('button', { class: 'link', disabled: !s.abs, onclick: () => toggleReadonly(s) },
-          s.readonly ? 'Make writable' : 'Make read-only'),
-        h('button', { class: 'link danger', disabled: s.default || s.mounted, onclick: () => deleteSubvol(s) }, 'Delete')));
-  }
+    return h('td', { class: 'wide' }, flags);
+  };
+
+  const actionsCell = (s) => h('td', { class: 'actions wide' },
+    h('button', { class: 'link', disabled: !s.abs, onclick: () => snapshotDialog(s) }, 'Snapshot'),
+    h('button', { class: 'link', disabled: !s.abs, onclick: () => toggleReadonly(s) },
+      s.readonly ? 'Make writable' : 'Make read-only'),
+    h('button', { class: 'link danger', disabled: s.default || s.mounted, onclick: () => deleteSubvol(s) }, 'Delete'));
+
+  const subvolRow = (s) => h('tr', null,
+    h('td', { class: 'mono title' }, s.path),
+    h('td', { 'data-label': 'ID' }, s.id),
+    sizeCell(s), flagsCell(s), actionsCell(s));
+
+  const snapshotRow = (s) => h('tr', null,
+    h('td', { class: 'mono title' }, s.path),
+    h('td', { 'data-label': 'ID' }, s.id),
+    h('td', { class: 'nowrap', 'data-label': 'Created' }, s.created ? fmtTime(s.created) : ''),
+    h('td', { class: 'mono', 'data-label': 'Source' }, pathOf.get(s.parent_uuid) || '—'),
+    sizeCell(s), flagsCell(s), actionsCell(s));
 
   async function snapshotDialog(s) {
     const now = new Date();
@@ -613,24 +625,31 @@ async function viewSubvolumes(root) {
   filter.addEventListener('input', () => { state.svFilter = filter.value; drawRows(); });
   hideSnapper.addEventListener('change', () => { state.svHide = hideSnapper.checked; drawRows(); });
 
-  append(root, 
-    h('div', { class: 'toolbar' },
-      filter,
-      h('label', { class: 'check' }, hideSnapper, 'hide snapper snapshots'),
-      count,
-      h('span', { class: 'spacer' }),
-      infoLink('Subvolumes.html', 'subvolumes'),
-      h('button', { class: 'primary', onclick: createDialog }, 'Create Subvolume')),
+  const sizeHead = () => (d.quotas ? h('th', { class: 'num' }, 'Size') : null);
+  append(root,
     d.top_level_mounted ? null : h('div', { class: 'panel warn' },
       'The filesystem top level (subvolid=5) is not mounted in this container, so some subvolumes are not reachable.'),
     panel(
+      h('div', { class: 'panel-head' }, h('h2', null, 'Subvolumes'),
+        h('div', { class: 'head-actions' },
+          infoLink('Subvolumes.html', 'subvolumes'),
+          h('button', { class: 'primary', onclick: createDialog }, 'Create Subvolume'))),
       h('table', { class: 'cards' },
         h('thead', null, h('tr', null,
-          h('th', null, 'Path'), h('th', null, 'ID'), h('th', null, 'Type'),
-          h('th', { class: 'num' }, d.quotas ? 'Size' : ''), h('th', null, ''), h('th', null, ''))),
-        tbody),
+          h('th', null, 'Path'), h('th', null, 'ID'), sizeHead(), h('th', null, ''), h('th', null, ''))),
+        h('tbody', null, subvols.length ? subvols.map(subvolRow)
+          : h('tr', null, h('td', { colspan: 5, class: 'muted wide' }, 'No subvolumes.')))),
       d.quotas ? null : h('p', { class: 'muted' },
-        'Sizes appear here when quotas are enabled (btrfs quota enable). ', infoLink('Qgroups.html', 'quotas'))));
+        'Sizes appear here when quotas are enabled (btrfs quota enable). ', infoLink('Qgroups.html', 'quotas'))),
+    panel(
+      h('div', { class: 'panel-head' }, h('h2', null, 'Snapshots'), count),
+      h('div', { class: 'toolbar snap-tools' },
+        filter, h('label', { class: 'check' }, hideSnapper, 'hide snapper snapshots')),
+      h('table', { class: 'cards' },
+        h('thead', null, h('tr', null,
+          h('th', null, 'Path'), h('th', null, 'ID'), h('th', null, 'Created'), h('th', null, 'Source'),
+          sizeHead(), h('th', null, ''), h('th', null, ''))),
+        tbody)));
   drawRows();
 }
 
