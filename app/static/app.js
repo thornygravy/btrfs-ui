@@ -243,7 +243,9 @@ async function perform(fn, okMessage) {
 
 /* ---------- dialogs ---------- */
 
-function ask({ title, message, fields = [], submit = 'OK', danger = false }) {
+// `extra` adds a button at the left of the footer ({ label, confirm }). It resolves { extra: true } once
+// confirm() (a promise of true or false) says yes; saying no leaves the form open.
+function ask({ title, message, fields = [], submit = 'OK', danger = false, extra = null }) {
   return new Promise((resolve) => {
     const form = h('form', { method: 'dialog' });
     const dlg = h('dialog', null, form);
@@ -284,12 +286,21 @@ function ask({ title, message, fields = [], submit = 'OK', danger = false }) {
     };
     form.addEventListener('change', syncFields);
     syncFields();
-    form.append(h('div', { class: 'buttons' },
+    const buttons = h('div', { class: 'buttons' },
       h('button', { class: danger ? 'danger' : 'primary', value: 'ok' }, submit),
-      h('button', { value: 'cancel', formnovalidate: true }, 'Cancel')));
+      h('button', { value: 'cancel', formnovalidate: true }, 'Cancel'));
+    if (extra) {
+      buttons.append(h('button', {
+        type: 'button', class: 'danger ghost far',
+        onclick: async () => { if (await extra.confirm()) dlg.close('extra'); },
+      }, extra.label));
+    }
+    form.append(buttons);
     dlg.addEventListener('close', () => {
       let result = null;
-      if (dlg.returnValue === 'ok') {
+      if (dlg.returnValue === 'extra') {
+        result = { extra: true };
+      } else if (dlg.returnValue === 'ok') {
         result = {};
         for (const f of fields) {
           const el = form.elements[f.name];
@@ -832,15 +843,13 @@ async function viewSchedules(root) {
         ruleDetail(r) ? h('div', { class: 'muted' }, ruleDetail(r)) : null),
       h('td', { 'data-label': 'Frequency' }, whenText(r)),
       h('td', { class: 'nowrap', 'data-label': 'Last Run' },
-        r.last_status ? badge(r.last_status, resultKind(r.last_status)) : h('span', { class: 'muted' }, 'not yet'),
-        r.last_text ? h('div', { class: 'muted' }, fmtTime(r.last_text)) : null),
+        r.last_text ? fmtTime(r.last_text) : h('span', { class: 'muted' }, 'not yet')),
       h('td', { class: 'nowrap', 'data-label': 'Next Run' }, r.enabled ? fmtTime(r.next_text) : badge('paused', 'warn')),
       h('td', { class: 'actions wide' },
         h('button', { class: 'link', disabled: ro, onclick: () => runNow(r) }, 'Run'),
         h('button', { class: 'link', disabled: ro, onclick: () => setEnabled(r, !r.enabled) },
           r.enabled ? 'Pause' : 'Resume'),
-        h('button', { class: 'link', disabled: ro, onclick: () => scheduleDialog(r) }, 'Edit'),
-        h('button', { class: 'link danger', disabled: ro, onclick: () => remove(r) }, 'Delete')));
+        h('button', { class: 'link', disabled: ro, onclick: () => scheduleDialog(r) }, 'Edit')));
   }
 
   let ro = false;
@@ -896,15 +905,12 @@ async function viewSchedules(root) {
     perform(() => api('POST', `/api/schedules/${r.id}/enabled`, { enabled }), enabled ? 'Resumed' : 'Paused');
   }
 
-  async function remove(r) {
-    const ok = await ask({
-      title: 'Delete schedule?',
-      message: `${ruleName(r)} (${whenText(r)}). ` +
-        'Snapshots it already made are kept.',
-      submit: 'Delete', danger: true,
-    });
-    if (ok) perform(() => api('POST', `/api/schedules/${r.id}/delete`, {}), 'Schedule deleted');
-  }
+  const confirmDelete = (r) => ask({
+    title: 'Delete schedule?',
+    message: `${ruleName(r)} (${whenText(r)}). ` +
+      'Snapshots it already made are kept.',
+    submit: 'Delete', danger: true,
+  });
 
   async function clearHistory() {
     const ok = await ask({
@@ -952,9 +958,11 @@ async function viewSchedules(root) {
           showIf: { name: 'frequency', is: ['daily', 'weekly', 'monthly'] } },
       ],
       submit: rule ? 'Save' : 'Create',
+      extra: rule ? { label: 'Delete', confirm: () => confirmDelete(rule) } : null,
     });
     if (!r) return;
-    if (rule) perform(() => api('POST', `/api/schedules/${rule.id}/edit`, { ...r, fs: id }), 'Schedule Saved');
+    if (r.extra) perform(() => api('POST', `/api/schedules/${rule.id}/delete`, {}), 'Schedule deleted');
+    else if (rule) perform(() => api('POST', `/api/schedules/${rule.id}/edit`, { ...r, fs: id }), 'Schedule Saved');
     else perform(() => api('POST', '/api/schedules', { ...r, fs: id }), 'Schedule Created');
   }
 

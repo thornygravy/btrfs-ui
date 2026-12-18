@@ -310,6 +310,10 @@ dialog .hint { color: var(--muted); font-size: 0.8929rem; }
 dialog .buttons { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 0.5714rem; margin-top: 1.4286rem; }
 dialog button.danger { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }
 dialog button.danger:hover:not(:disabled) { background: var(--danger-btn); filter: brightness(0.92); }
+/* A quieter red button at the far left of a dialog's footer. */
+dialog button.danger.ghost { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+dialog button.danger.ghost:hover:not(:disabled) { background: var(--danger-soft); filter: none; }
+dialog button.far { margin-right: auto; }
 
 .stack { display: grid; gap: 1.1429rem; align-content: start; }
 .stack:empty { display: none; }
