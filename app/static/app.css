@@ -306,6 +306,7 @@ dialog h3 { margin: 0 0 0.7143rem; font-size: 1.1429rem; }
 dialog .field { display: grid; gap: 0.2857rem; margin: 0.8571rem 0; }
 dialog .field input[type=text], dialog .field select { width: 100%; }
 dialog .field input[type=time] { width: 8.5714rem; }
+dialog .field.under { margin-top: -0.4286rem; padding-left: 1.5rem; }
 dialog .hint { color: var(--muted); font-size: 0.8929rem; }
 dialog .buttons { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 0.5714rem; margin-top: 1.4286rem; }
 dialog button.danger { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }

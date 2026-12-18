@@ -389,6 +389,17 @@ def test_retention_deletes_only_what_it_owns(client, srunner):
     assert "removed 2 old" in hist["message"]
 
 
+def test_without_a_limit_nothing_is_ever_cleaned_up(client, srunner):
+    for i, day in enumerate(range(10, 19)):
+        srunner.add(400 + i, f"snapshots/data-2026-11-{day}_0300")
+    r = create(client, keep=None)
+    assert r["keep"] is None
+    sched(client).store.rules[0]["handled"] = 0
+    assert sched(client).tick(S._epoch(dt("2026-11-20 03:00:30"))) == [(r["id"], "ok")]
+    assert srunner.deleted == []
+    assert "removed" not in client.get("/api/schedules").get_json()["history"][0]["message"]
+
+
 def test_a_failed_delete_is_reported_but_the_rest_continue(client, srunner, monkeypatch):
     from app import proc
     srunner.add(401, "snapshots/data-2026-11-10_0300")
@@ -723,6 +734,37 @@ def test_edit_is_refused_when_schedules_are_off(srunner, pool, tmp_path):
     c = make_client(pool, BTRFS_UI_DATA_DIR=str(tmp_path / "nope"))
     res = c.post("/api/schedules/x/edit", json=snapshot_body(), headers=H)
     assert res.status_code == 400 and "not available" in res.get_json()["error"]
+
+
+def test_no_limit_means_no_keep_number_at_all():
+    subs = [{"path": f"snaps/data-2026-11-{d:02d}_0300", "readonly": True, "parent_uuid": DATA_UUID}
+            for d in range(1, 20)]
+    assert S.select_expired(rule(keep=None), subs, DATA_UUID) == []
+
+
+@pytest.mark.parametrize("sent", [{"keep": None}, {"keep": ""}])
+def test_a_snapshot_schedule_can_have_no_limit(client, sent):
+    body = snapshot_body()
+    body.pop("keep")
+    body.update(sent)
+    got = client.post("/api/schedules", json=body, headers=H).get_json()["rule"]
+    assert got["keep"] is None
+    assert sched(client).store.rules[0]["keep"] is None
+
+
+def test_a_schedule_with_no_limit_survives_a_restart(tmp_path):
+    s = S.Store(str(tmp_path))
+    s.rules.append(rule(keep=None))
+    s.save()
+    again = S.Store(str(tmp_path))
+    assert again.enabled and again.rules[0]["keep"] is None
+
+
+def test_edit_can_add_and_remove_the_limit(client):
+    r = create(client)
+    assert r["keep"] == 3
+    assert edit(client, r["id"], keep=None).get_json()["rule"]["keep"] is None
+    assert edit(client, r["id"], keep=12).get_json()["rule"]["keep"] == 12
 
 
 def test_the_background_thread_only_starts_when_it_can_work(srunner, pool, tmp_path):

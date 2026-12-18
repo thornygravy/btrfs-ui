@@ -265,21 +265,25 @@ function ask({ title, message, fields = [], submit = 'OK', danger = false, extra
           placeholder: f.placeholder, required: !!f.required, autocomplete: 'off',
         });
       }
+      // `bare` leaves out the visible label and sits the box under the checkbox above it
+      if (f.bare) input.setAttribute('aria-label', f.label);
       const label = f.type === 'checkbox'
         ? h('label', { class: 'check' }, input, f.label)
-        : h('label', null, f.label);
-      const wrap = h('div', { class: 'field' },
+        : (f.bare ? null : h('label', null, f.label));
+      const wrap = h('div', { class: f.bare ? 'field under' : 'field' },
         label, f.type === 'checkbox' ? null : input,
         f.hint ? h('span', { class: 'hint' }, f.hint) : null);
       form.append(wrap);
       wrappers.push([f, wrap, input]);
     }
-    // showIf: { name, is: [values] } shows a field only while another field has one of those values.
+    // showIf: { name, is: [values] } shows a field only while another field has one of those values
+    // (a checkbox is 'true' or 'false'). A list of these needs every one to hold.
     // Hidden fields are disabled so they neither block submitting nor appear in the result.
+    const valueOf = (el) => (el.type === 'checkbox' ? String(el.checked) : el.value);
     const syncFields = () => {
       for (const [f, wrap, input] of wrappers) {
         if (!f.showIf) continue;
-        const show = f.showIf.is.includes(form.elements[f.showIf.name].value);
+        const show = [].concat(f.showIf).every((c) => c.is.includes(valueOf(form.elements[c.name])));
         wrap.hidden = !show;
         input.disabled = !show;
       }
@@ -933,15 +937,18 @@ async function viewSchedules(root) {
       title: rule ? 'Edit Schedule' : 'Create Schedule',
       fields: [
         { name: 'type', label: 'Task', type: 'select', value: rule ? rule.type : 'snapshot',
-          options: [['snapshot', 'Snapshot with automatic cleanup'], ['scrub', 'Scrub'],
+          options: [['snapshot', 'Snapshot'], ['scrub', 'Scrub'],
             ['balance', 'Balance'], ['trim', 'Trim (SSDs)']] },
         { name: 'source', label: 'Subvolume', type: 'select', showIf: snap, value: rule?.source,
           options: subs.map((s) => [s.path, s.path]) },
         { name: 'prefix', label: 'Name prefix', placeholder: 'defaults to the subvolume name', showIf: snap,
           value: had('snapshot', 'prefix', ''),
           hint: 'Snapshots are saved in the top-level snapshots folder, named prefix-YYYY-MM-DD_HHMM. Only snapshots with this name pattern are ever cleaned up.' },
-        { name: 'keep', label: 'Keep the newest', type: 'number', value: had('snapshot', 'keep', 7), required: true, showIf: snap,
-          hint: 'Older snapshots made by this schedule are deleted after each run.' },
+        { name: 'limit', label: 'Limit number of backups', type: 'checkbox', showIf: snap,
+          value: rule && rule.type === 'snapshot' ? rule.keep != null : true },
+        { name: 'keep', label: 'Number of backups to keep', type: 'number', bare: true, required: true,
+          value: rule?.keep ?? 7, showIf: [snap, { name: 'limit', is: ['true'] }],
+          hint: 'Keeps newest' },
         { name: 'data_usage', label: 'Data chunks under (% full)', type: 'number', value: had('balance', 'data_usage', 10), showIf: bal,
           hint: 'Only chunks less full than this are rewritten, so it stays gentle. Leave it empty to skip data.' },
         { name: 'metadata_usage', label: 'Metadata chunks under (% full)', type: 'number', value: had('balance', 'metadata_usage', 5), showIf: bal,

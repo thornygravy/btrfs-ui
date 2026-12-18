@@ -7,7 +7,8 @@ nothing runs in read-only mode.
 Kinds of rule:
 
 * ``snapshot``: take a read-only snapshot of a subvolume into a directory and
-  keep only the newest ``keep`` snapshots made by this rule. Retention only
+  keep only the newest ``keep`` snapshots made by this rule (no ``keep`` means
+  no limit, and nothing is ever deleted). Retention only
   ever deletes a snapshot when ALL of these hold: it lives directly in the
   rule's destination directory, its name is ``<prefix>-YYYY-MM-DD_HHMM``, it
   is read-only, and it is a snapshot of the rule's source subvolume.
@@ -101,10 +102,11 @@ def is_due(rule, now):
 
 def select_expired(rule, subvols, source_uuid):
     """Snapshots this rule made that are beyond its `keep` limit (oldest first).
+    A rule with no limit never has any.
 
     Deliberately strict: anything that does not match every condition is left
     alone, even if its name looks right."""
-    if not source_uuid:
+    if not source_uuid or rule["keep"] is None:
         return []
     name = re.compile(re.escape(rule["prefix"]) + r"-\d{4}-\d{2}-\d{2}_\d{4}")
     mine = []
@@ -170,8 +172,9 @@ def _stored_rule_ok(r):
               and (r["frequency"] != "monthly" or 1 <= r["monthday"] <= 28))
         if ok and r["type"] == "snapshot":
             ok = (isinstance(r["source"], str) and isinstance(r["dest"], str)
-                  and PREFIX.fullmatch(r["prefix"]) and isinstance(r["keep"], int)
-                  and not isinstance(r["keep"], bool) and r["keep"] >= 1)
+                  and PREFIX.fullmatch(r["prefix"])
+                  and (r["keep"] is None or (isinstance(r["keep"], int)
+                                             and not isinstance(r["keep"], bool) and r["keep"] >= 1)))
         if ok and r["type"] == "balance":
             values = [r.get(key) for key, _ in USAGE_FIELDS]
             ok = (any(v is not None for v in values)
@@ -448,7 +451,7 @@ class Scheduler:
             if not PREFIX.fullmatch(prefix):
                 raise ApiError("The name prefix may use letters, digits, '.', '_' and '-' (up to 40)")
             rule.update(source=source, dest=dest, prefix=prefix,
-                        keep=_int(data.get("keep"), "keep", 1, 1000))
+                        keep=None if data.get("keep") in (None, "") else _int(data.get("keep"), "keep", 1, 1000))
         if typ == "balance":
             usage = {key: None for key, _ in USAGE_FIELDS}
             for key, name in USAGE_FIELDS:
