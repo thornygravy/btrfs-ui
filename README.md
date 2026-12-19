@@ -115,7 +115,7 @@ Change the password (the container refuses to start otherwise), then open `http:
 No `/dev` access is needed. It runs as root inside the container, which btrfs requires.
 
 Start the container after the filesystems are mounted on the host. A mount added later
-is not visible to a container that is already running.<br>
+is not visible to a container that is already running.<br><br>
 
 ### Scrub history
 
@@ -124,7 +124,7 @@ that file lives on the host. The compose file bind-mounts the host's `/var/lib/b
 into the container, so the UI shows scrubs that were started elsewhere (a cron job, a
 shell) as well as the ones you start here. If you replace that mount with a Docker volume
 or drop it, the container sees an empty directory and every filesystem reports
-"never run".<br>
+"never run".<br><br>
 
 ### Snapper
 
@@ -143,6 +143,7 @@ volumes:
   - /etc/snapper:/etc/snapper
   - /srv/photos:/srv/photos      # a config with SUBVOLUME="/srv/photos"
 ```
+<br><br>
 
 ### Schedules
 
@@ -175,7 +176,7 @@ but never run.
 
 Scrubs started by cron or OMV still show up in the UI (it reads `/var/lib/btrfs`), but
 btrfs-ui does not manage those schedules. If something else already snapshots or scrubs
-on a schedule, use one or the other so you do not get doubles.
+on a schedule, use one or the other so you do not get doubles.<br><br>
 
 ### Notifications
 
@@ -233,7 +234,7 @@ inside Docker.
 
 Only the host is ever shown in the UI, and the address is never written to the logs. A
 scrub that finishes while the container is down is not reported.
-<br>
+<br><br>
 
 ## Configuration
 
@@ -253,7 +254,7 @@ All through environment variables.
 | `BTRFS_UI_WEBHOOK_URL` | – | Where to send a JSON message when a scrub finds errors or a schedule fails, for example a Home Assistant webhook. |
 | `BTRFS_UI_WEBHOOK_SCRUB_OK` | off | `1` = also send a message when a scrub finishes with no errors. |
 | `TZ` | `UTC` | Container time zone. Schedule times, and the times snapper and scrub show, follow it. |
-<br>
+<br><br>
 
 ## Security
 
