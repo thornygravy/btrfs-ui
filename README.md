@@ -56,14 +56,14 @@ Obviously we're in the super early stages of this project and using Claude to he
   error counters, scrub and balance state, raw `filesystem usage`.
 - **Subvolumes**: list with snapshot / read-only / mounted flags and creation time,
   sizes when quotas are enabled, create, snapshot, toggle read-only, delete.
+- **Maintenance**: scrub (start, cancel, resume), balance with usage filters, defragment
+  (with optional recompression), trim, and a list of background jobs with their output.
 - **Snapper**: list, create and delete snapshots, compare two snapshots, edit the
   timeline/number retention settings, run cleanup.
 - **Schedules**: take snapshots on a schedule and keep only the newest few, or run a
   scrub, balance or trim on a schedule. Needs the `/data` volume, see below.
 - **Notifications**: optionally send a webhook message (for example to Home Assistant)
   when a scrub finds errors or a scheduled snapshot, scrub, balance or trim fails. See below.
-- **Maintenance**: scrub (start, cancel, resume), balance with usage filters, defragment
-  (with optional recompression), trim, and a list of background jobs with their output.
 
 Not included compared with btrfs-assistant: deduplication (bees/duperemove),
 btrfsmaintenance configuration, enabling or disabling quotas, snapper rollback, and
