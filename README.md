@@ -115,7 +115,7 @@ Change the password (the container refuses to start otherwise), then open `http:
 No `/dev` access is needed. It runs as root inside the container, which btrfs requires.
 
 Start the container after the filesystems are mounted on the host. A mount added later
-is not visible to a container that is already running.
+is not visible to a container that is already running.<br>
 
 ### Scrub history
 
