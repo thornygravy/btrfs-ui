@@ -64,6 +64,8 @@ Obviously we're in the super early stages of this project and using Claude to he
   scrub, balance or trim on a schedule. Needs the `/data` volume, see below.
 - **Notifications**: optionally send a webhook message (for example to Home Assistant)
   when a scrub finds errors or a scheduled snapshot, scrub, balance or trim fails. See below.
+- **MQTT**: optionally publish scrub, balance, trim, defrag, space and device error status
+  to an MQTT broker, so Home Assistant shows btrfs-ui as a device. See below.
 
 Not included compared with btrfs-assistant: deduplication (bees/duperemove),
 btrfsmaintenance configuration, enabling or disabling quotas, snapper rollback, and
@@ -234,6 +236,60 @@ inside Docker.
 
 Only the host is ever shown in the UI, and the address is never written to the logs. A
 scrub that finishes while the container is down is not reported.
+<br><br>
+
+### MQTT
+
+btrfs-ui can also publish to an MQTT broker, and Home Assistant picks it up with MQTT
+discovery: the device and its entities appear on their own, with nothing to write in Home
+Assistant. Turn it on in **Settings → MQTT**. It needs the `/data` volume, which is where the
+settings are saved, and it has no environment variables.
+
+| Setting | |
+|---|---|
+| Enabled | Turns publishing on. |
+| TLS | Connect with TLS. The broker's certificate is checked, so a self-signed one is refused. |
+| Broker, Port | The address of your MQTT broker and its port (`1883` by default). |
+| Username, Password | If the broker needs a login. The password is saved in `/data/mqtt.json` (readable by root only) and is never sent back to the browser. |
+| Discovery Prefix | `homeassistant`, unless you changed it in the Home Assistant MQTT integration. |
+| Device Name | The name of the device in Home Assistant. |
+| Update Frequency | Seconds between updates (`30` by default). Space and device errors are only read every 5 minutes. |
+
+The Status line says Connected, or why it is not. **Test** tries the broker with what is on
+the screen before you save.
+
+Every filesystem gets these entities, named after its label (or its mount point if it has
+none):
+
+| Entity | Shows |
+|---|---|
+| Scrub Status, Scrub Progress | The scrub state and its percent done. The attributes have the time left, the rate and the error summary. |
+| Balance Status, Balance Progress | Idle, or the balance state and its percent done. |
+| Trim Status, Defrag Status | Idle, Running, Done, Failed or Cancelled, with the output in the attributes. Only for runs started from btrfs-ui. |
+| Space Used | Percent of the raw size used. The attributes have the sizes and profiles. |
+| Device Errors | The total of every device's error counters, with each device in the attributes. |
+| Problem | **On** when the last scrub finished with errors, a device has reported errors, or a device is missing. The `reasons` attribute says which. |
+
+The device error counters stay until you reset them with `btrfs device stats -z`, so Problem
+stays on until then. When btrfs-ui stops, its entities show as unavailable.
+
+To get a message when Problem turns on:
+
+```yaml
+alias: btrfs-ui problem
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.tank_problem
+    to: "on"
+actions:
+  - delay: 2   # the attributes can arrive a moment after the state
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "btrfs-ui: problem on tank"
+      message: "{{ state_attr(trigger.entity_id, 'reasons') | join('. ') }}"
+```
+
+Use your own entity ID (it follows the filesystem name).
 <br><br>
 
 ## Configuration
