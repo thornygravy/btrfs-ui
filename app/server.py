@@ -15,6 +15,7 @@ from .fs import ApiError, Registry
 from .notify import Notifier, NotifyError
 from .schedules import Scheduler
 from .mqtt import MqttSettings, Publisher
+from .prefs import Preferences
 from .stale import StaleCache
 
 log = logging.getLogger("btrfs-ui")
@@ -179,6 +180,8 @@ def create_app(cfg=None):
             webhook=app.notifier.host if authenticated else None,
             webhookEvents=app.notifier.events() if authenticated else None,
             webhookReason=app.notifier.reason if authenticated else None,
+            preferences=app.prefs.get() if authenticated else None,
+            preferencesReason=app.prefs.reason if authenticated else None,
         )
 
     @app.post("/api/login")
@@ -536,6 +539,7 @@ def create_app(cfg=None):
     # ---- schedules ---------------------------------------------------------
 
     app.notifier = notifier = Notifier(cfg, registry)
+    app.prefs = prefs = Preferences(cfg.data_dir)
     app.scheduler = scheduler = Scheduler(cfg, registry, collect_subvols, notify=notifier.notify)
 
     app.mqtt_settings = mqtt_settings = MqttSettings(cfg.data_dir)
@@ -570,6 +574,12 @@ def create_app(cfg=None):
         except NotifyError as e:
             raise ApiError(str(e), 502)
         return jsonify(ok=True)
+
+    @app.put("/api/preferences")
+    def preferences_save():
+        # Not @mutating: these only change how the page looks, so read-only mode can still use them.
+        prefs.save(body().get("settings"))
+        return jsonify(settings=prefs.get())
 
     @app.put("/api/notifications")
     @mutating

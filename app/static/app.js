@@ -26,7 +26,7 @@ function append(parent, ...kids) {
   parent.append(...kids.flat(Infinity).filter((k) => k != null && k !== false));
 }
 
-// Settings live in this browser only (localStorage).
+// Display settings. The app saves them (see saveSettings); localStorage is the cache and the fallback.
 const SETTING_DEFAULTS = { theme: 'auto', size: 'normal', units: 'binary', clock: '24', motion: 'on', tab: 'overview' };
 const SETTING_VALUES = {
   theme: ['auto', 'light', 'dark'],
@@ -49,6 +49,28 @@ function loadSettings() {
 
 function storeSettings() {
   try { localStorage.setItem('settings', JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
+}
+
+// Settings are saved in the app (the /data volume) so every browser uses them. The browser copy
+// stays as a cache, which is what lets theme.js get the theme right before the page paints, and
+// it is all there is when the app has nowhere to save them.
+function adoptSavedSettings() {
+  const saved = state.session.preferences;
+  if (!saved) return;   // nothing saved in the app yet: keep this browser's copy
+  for (const [key, allowed] of Object.entries(SETTING_VALUES)) {
+    if (allowed.includes(saved[key])) state.settings[key] = saved[key];
+  }
+  storeSettings();
+  applySettings();
+}
+
+function saveSettings() {
+  storeSettings();
+  applySettings();
+  if (state.session.preferencesReason) return;
+  api('PUT', '/api/preferences', { settings: state.settings })
+    .then((r) => { state.session.preferences = r.settings; })
+    .catch((e) => flash(e.message, true));
 }
 
 // theme.js applies the same attributes before the page paints; this keeps them current.
@@ -1171,8 +1193,7 @@ async function viewSettings(root) {
     const sel = h('select', null, options.map(([v, l]) => h('option', { value: v, selected: v === state.settings[key] }, l)));
     sel.addEventListener('change', () => {
       state.settings[key] = sel.value;
-      storeSettings();
-      applySettings();
+      saveSettings();
     });
     return [label, h('div', null, sel), true];
   }
@@ -1189,8 +1210,7 @@ async function viewSettings(root) {
 
   const reset = h('button', { onclick: () => {
     state.settings = { ...SETTING_DEFAULTS };
-    storeSettings();
-    applySettings();
+    saveSettings();
     render();
   } }, 'Reset to defaults');
 
@@ -1243,7 +1263,9 @@ async function viewSettings(root) {
   append(root,
     section('Display',
       display,
-      h('p', { class: 'muted' }, 'These settings are saved in this browser only.'),
+      h('p', { class: 'muted' }, sess.preferencesReason
+        ? 'These settings are saved in this browser only. ' + sess.preferencesReason
+        : 'These settings are saved in the app.'),
       h('div', { class: 'row' }, reset)),
     section('Notifications', ...notifications),
     await mqttSection(sess),
@@ -1422,6 +1444,7 @@ function showLogin() {
 }
 
 async function startApp() {
+  adoptSavedSettings();
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#ro-badge').hidden = !state.session.readonly;
