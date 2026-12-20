@@ -896,7 +896,6 @@ async function viewSchedules(root) {
         r.last_text ? fmtTime(r.last_text) : h('span', { class: 'muted' }, 'not yet')),
       h('td', { class: 'nowrap', 'data-label': 'Next Run' }, r.enabled ? fmtTime(r.next_text) : badge('paused', 'warn')),
       h('td', { class: 'actions wide' },
-        h('button', { class: 'link', disabled: ro, onclick: () => runNow(r) }, 'Run'),
         h('button', { class: 'link', disabled: ro, onclick: () => setEnabled(r, !r.enabled) },
           r.enabled ? 'Pause' : 'Resume'),
         h('button', { class: 'link', disabled: ro, onclick: () => scheduleDialog(r) }, 'Edit')));
@@ -942,13 +941,6 @@ async function viewSchedules(root) {
     const o = await api('GET', '/api/schedules');
     const next = JSON.stringify([o, id]);
     if (force || next !== sig) { sig = next; draw(o); }
-  }
-
-  async function runNow(r) {
-    await perform(async () => {
-      const res = (await api('POST', `/api/schedules/${r.id}/run`, {})).result;
-      flash(res.message, res.status === 'error');
-    });
   }
 
   function setEnabled(r, enabled) {
