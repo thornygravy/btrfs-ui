@@ -246,9 +246,9 @@ function flash(message, isError) {
   const wrap = $('#notice-wrap');
   n.textContent = message;
   n.className = isError ? 'error' : '';
-  wrap.hidden = false;
+  wrap.classList.add('open');   // slides open and pushes the page down; see .notice-wrap
   clearTimeout(noticeTimer);
-  if (!isError) noticeTimer = setTimeout(() => { wrap.hidden = true; }, 5000);
+  if (!isError) noticeTimer = setTimeout(() => wrap.classList.remove('open'), 5000);
 }
 
 // Run an action, report the result, refresh the view.

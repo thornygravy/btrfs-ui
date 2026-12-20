@@ -298,7 +298,14 @@ details[open] > summary { margin-bottom: 0.7143rem; }
   border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
   background: var(--danger-soft); color: var(--danger);
 }
-.notice-wrap { padding-top: 1.1429rem; }
+/* The message slides open between the tabs and the page, pushes the page down, and slides shut
+   again. The row height goes from 0 to the message's height, so nothing has to be measured. */
+.notice-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s ease; }
+.notice-wrap.open { grid-template-rows: 1fr; }
+.notice-clip { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s 0.3s; }
+.notice-wrap.open .notice-clip { visibility: visible; transition-delay: 0s; }
+#notice { margin-top: 1.1429rem; }
+@media (prefers-reduced-motion: reduce) { .notice-wrap, .notice-clip { transition: none; } }
 
 #login { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
 #login form {
