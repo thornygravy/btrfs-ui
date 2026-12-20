@@ -254,6 +254,7 @@ All through environment variables.
 | `BTRFS_UI_WEBHOOK_URL` | – | Where to send a JSON message when a scrub finds errors or a schedule fails, for example a Home Assistant webhook. |
 | `BTRFS_UI_WEBHOOK_SCRUB_OK` | off | `1` = also send a message when a scrub finishes with no errors. |
 | `TZ` | `UTC` | Container time zone. Schedule times, and the times snapper and scrub show, follow it. |
+
 <br><br>
 
 ## Security
