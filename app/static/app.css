@@ -174,9 +174,16 @@ dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; word-break: break-word; }
 /* In Settings the labels line up with the middle of each control. */
 @media (max-width: 700px) {   /* phones: the label sits above its value */
-  dl.kv { grid-template-columns: minmax(0, 1fr); gap: 0.1429rem 0; }
+  dl.kv { gap: 0.1429rem 0; }
   dl.kv dd { margin-bottom: 0.7143rem; }
   dl.kv dd:last-child { margin-bottom: 0; }
+  /* Short values stay on the label's line, pushed to the right. */
+  dl.kv { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; }
+  dl.kv dt, dl.kv dd { grid-column: 1 / -1; }
+  dl.kv dt.short, dl.kv dd.short { align-self: center; margin: 0 0 0.7143rem; }
+  dl.kv dt.short { grid-column: 1; }
+  dl.kv dd.short { grid-column: 2; justify-self: end; text-align: right; }
+  dl.kv dd.short:last-child, dl.kv dt.short:nth-last-child(2) { margin-bottom: 0; }
   dl.kv select, dl.kv input[type=text], dl.kv input[type=number], dl.kv input[type=password] { max-width: 100%; box-sizing: border-box; }
 }
 

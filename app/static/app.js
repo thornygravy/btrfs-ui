@@ -347,9 +347,14 @@ function section(title, ...kids) {
 const SCRUB_HINT = 'No scrub history found. If scrubs have run on the host, share its ' +
   '/var/lib/btrfs directory with this container (see the README).';
 
+// A pair may end in `true` when its value is short (a select, a tick box, a small number):
+// on a phone that row keeps the label and the value side by side instead of stacked.
 function kv(pairs) {
   return h('dl', { class: 'kv' },
-    pairs.filter(Boolean).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
+    pairs.filter(Boolean).flatMap(([k, v, short]) => {
+      const props = short ? { class: 'short' } : null;
+      return [h('dt', props, k), h('dd', props, v)];
+    }));
 }
 
 function noFilesystems() {
@@ -1169,7 +1174,7 @@ async function viewSettings(root) {
       storeSettings();
       applySettings();
     });
-    return [label, h('div', null, sel)];
+    return [label, h('div', null, sel), true];
   }
 
   const tabOptions = visibleTabs().filter(([id]) => id !== 'settings');
@@ -1244,11 +1249,11 @@ async function viewSettings(root) {
     await mqttSection(sess),
     section('About',
       kv([
-        ['btrfs-ui', sess.version],
-        sess.btrfsProgs ? ['btrfs-progs', sess.btrfsProgs] : null,
-        ['Permission Mode', sess.readonly ? 'Read-Only' : 'Read-Write'],
-        ['Schedules', sess.schedules ? 'Enabled' : 'Disabled'],
-        ['Server Timezone', sess.timezone]
+        ['btrfs-ui', sess.version, true],
+        sess.btrfsProgs ? ['btrfs-progs', sess.btrfsProgs, true] : null,
+        ['Permission Mode', sess.readonly ? 'Read-Only' : 'Read-Write', true],
+        ['Schedules', sess.schedules ? 'Enabled' : 'Disabled', true],
+        ['Server Timezone', sess.timezone, true]
       ])));
 }
 
@@ -1332,15 +1337,15 @@ async function mqttSection(sess) {
     h('p', { class: 'muted' }, 'Exposes btrfs info as Home Assistant entities.'),
     kv([
       ['Status', status],
-      ['Enabled', h('label', { class: 'check' }, on)],
-      ['TLS', h('label', { class: 'check' }, tls)],
+      ['Enabled', h('label', { class: 'check' }, on), true],
+      ['TLS', h('label', { class: 'check' }, tls), true],
       ['Broker', host],
-      ['Port', port],
+      ['Port', port, true],
       ['Username', user],
       ['Password', pass],
       ['Discovery Prefix', prefix],
       ['Device Name', name],
-      ['Update Frequency', h('span', null, every, ' seconds')],
+      ['Update Frequency', h('span', null, every, ' seconds'), true],
     ]),
     lockedWhy ? h('p', { class: 'muted' }, lockedWhy) : null,
     h('div', { class: 'row' }, save, test));
