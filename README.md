@@ -174,7 +174,7 @@ snapshot of a subvolume, a scrub, a balance or a trim.
   </picture></a>
 </p>
 
-Snapshots are read-only and are named `prefix-YYYY-MM-DD_HHMM` in a folder you pick.
+Snapshots are read-only and are named `prefix-YYYY-MM-DD_HHMM` in `/snapshots` at the top-level of the filesystem
 After each new snapshot, the ones beyond the number you chose to keep are deleted. Only
 snapshots that schedule made are ever touched (matching name, read-only, a snapshot of
 the same subvolume), so anything you made by hand in that folder is left alone. A scrub
@@ -191,9 +191,9 @@ container's time, so set `TZ` in the compose file. If the container was down whe
 was due, it runs once when the container starts. In read-only mode schedules are shown
 but never run.
 
-Scrubs started by cron or OMV still show up in the UI (it reads `/var/lib/btrfs`), but
+Scrubs started by cron or OMV for example, still show up in the UI (it reads `/var/lib/btrfs`), but
 btrfs-ui does not manage those schedules. If something else already snapshots or scrubs
-on a schedule, use one or the other so you do not get doubles.<br><br>
+on a schedule, stick to one or the other to not get doubles.<br><br>
 
 ### Notifications
 
