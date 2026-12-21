@@ -174,11 +174,10 @@ snapshot of a subvolume, a scrub, a balance or a trim.
   </picture></a>
 </p>
 
-Snapshots are read-only and are named `prefix-YYYY-MM-DD_HHMM` in `/snapshots` at the top-level of the filesystem
-After each new snapshot, the ones beyond the number you chose to keep are deleted. Only
-snapshots that schedule made are ever touched (matching name, read-only, a snapshot of
-the same subvolume), so anything you made by hand in that folder is left alone. A scrub
-is skipped if one is already running.
+Snapshots are read-only and are named `prefix-YYYY-MM-DD_HHMM` in `/snapshots` at the top-level 
+of the filesystem, with the ability to limit the number of backups kept by day. Only
+snapshots that are made through btrfs-ui are ever touched. 
+If a scrub is already running the schedule will execute the next scheduled run.
 
 A balance only rewrites chunks that are less full than the percentages you choose (the
 dialog starts at 10% for data and 5% for metadata), so it stays gentle. It is skipped if
