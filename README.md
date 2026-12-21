@@ -164,7 +164,7 @@ volumes:
 
 ### Schedules
 
-The Schedules tab runs jobs on a schedule (hourly, daily, weekly or monthly): a
+Lets you create and schedule btrfs tasks (hourly, daily, weekly or monthly): a
 snapshot of a subvolume, a scrub, a balance or a trim.
 
 <p>
