@@ -64,7 +64,7 @@ This app bridges the gap between running a whole desktop gui and only using cli 
 - **MQTT**: optionally publish scrub, balance, trim, defrag, space and device error status
   to an MQTT broker, so Home Assistant shows btrfs-ui as a device. See below.
 
-Not included compared with btrfs-assistant: deduplication (bees/duperemove),
+Not included: deduplication (bees/duperemove),
 btrfsmaintenance configuration, enabling or disabling quotas, snapper rollback, and
 adding or removing devices.
 <br><br>
