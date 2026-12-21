@@ -174,8 +174,8 @@ snapshot of a subvolume, a scrub, a balance or a trim.
   </picture></a>
 </p>
 
-Snapshots are read-only and are named `prefix-YYYY-MM-DD_HHMM` in `/snapshots` at the top-level 
-of the filesystem, with the ability to limit the number of backups kept by day. Only
+Snapshots are read-only and named `prefix-YYYY-MM-DD_HHMM` in `/snapshots` at the top-level 
+of the filesystem. Supports the option to limit the number of backups kept by day. Only
 snapshots that are made through btrfs-ui are ever touched. 
 If a scrub is already running the schedule will execute the next scheduled run.
 
