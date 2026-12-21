@@ -104,6 +104,27 @@ adding or removing devices.
 Change the password (the container refuses to start otherwise), then open `http://<your-server-ip>:8008` in a browser.
 <br><br>
 
+## Configuration
+
+All through environment variables.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `BTRFS_UI_PASSWORD` | – | **Required** unless auth is off. |
+| `BTRFS_UI_PASSWORD_FILE` | – | Read the password from a file (Docker secret). |
+| `BTRFS_UI_AUTH` | `on` | `off` disables the login (only if something in front already authenticates). |
+| `BTRFS_UI_READONLY` | off | `1` = view everything, change nothing. |
+| `BTRFS_UI_COOKIE_SECURE` | off | `1` when served over HTTPS. |
+| `BTRFS_UI_SECRET` | kept in `/data/secret` | Session signing key. If you leave it out, one is created and kept in `/data`, so logins survive restarts. Without a `/data` volume it is random on every start and a restart logs you out, so mount `/data` or set this. |
+| `BTRFS_UI_HOST` / `BTRFS_UI_PORT` | `0.0.0.0` / `8008` | Listen address inside the container. |
+| `BTRFS_UI_SNAPPER_ROOT` | – | Experimental, see above. |
+| `BTRFS_UI_DATA_DIR` | `/data` | Where schedules and the session key are saved. |
+| `BTRFS_UI_WEBHOOK_URL` | – | Where to send a JSON message when a scrub finds errors or a schedule fails, for example a Home Assistant webhook. |
+| `BTRFS_UI_WEBHOOK_SCRUB_OK` | off | `1` = also send a message when a scrub finishes with no errors. |
+| `TZ` | `UTC` | Container time zone. Schedule times, and the times snapper and scrub show, follow it. |
+
+<br><br>
+
 ## Requirements
 
 | Setting | Why |
@@ -238,6 +259,7 @@ Only the host is ever shown in the UI, and the address is never written to the l
 scrub that finishes while the container is down is not reported.
 <br><br>
 
+
 ### MQTT
 
 btrfs-ui can also publish to an MQTT broker, and Home Assistant picks it up with MQTT
@@ -291,27 +313,6 @@ actions:
 
 Use your own entity ID (it follows the filesystem name).
 <br><br>
-
-## Configuration
-
-All through environment variables.
-
-| Variable | Default | |
-| --- | --- | --- |
-| `BTRFS_UI_PASSWORD` | – | **Required** unless auth is off. |
-| `BTRFS_UI_PASSWORD_FILE` | – | Read the password from a file (Docker secret). |
-| `BTRFS_UI_AUTH` | `on` | `off` disables the login (only if something in front already authenticates). |
-| `BTRFS_UI_READONLY` | off | `1` = view everything, change nothing. |
-| `BTRFS_UI_COOKIE_SECURE` | off | `1` when served over HTTPS. |
-| `BTRFS_UI_SECRET` | kept in `/data/secret` | Session signing key. If you leave it out, one is created and kept in `/data`, so logins survive restarts. Without a `/data` volume it is random on every start and a restart logs you out, so mount `/data` or set this. |
-| `BTRFS_UI_HOST` / `BTRFS_UI_PORT` | `0.0.0.0` / `8008` | Listen address inside the container. |
-| `BTRFS_UI_SNAPPER_ROOT` | – | Experimental, see above. |
-| `BTRFS_UI_DATA_DIR` | `/data` | Where schedules and the session key are saved. |
-| `BTRFS_UI_WEBHOOK_URL` | – | Where to send a JSON message when a scrub finds errors or a schedule fails, for example a Home Assistant webhook. |
-| `BTRFS_UI_WEBHOOK_SCRUB_OK` | off | `1` = also send a message when a scrub finishes with no errors. |
-| `TZ` | `UTC` | Container time zone. Schedule times, and the times snapper and scrub show, follow it. |
-
-<br>
 
 ## Security
 
