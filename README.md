@@ -123,7 +123,7 @@ All through environment variables.
 | `BTRFS_UI_WEBHOOK_SCRUB_OK` | off | `1` = also send a message when a scrub finishes with no errors. |
 | `TZ` | `UTC` | Container time zone. Schedule times, and the times snapper and scrub show, follow it. |
 
-<br><br>
+<br>
 
 ## Requirements
 
