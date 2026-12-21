@@ -132,10 +132,7 @@ All through environment variables.
 | `/etc/snapper` (optional) | Only for the Snapper tab. |
 | `/data` (optional) | For the Schedules tab, which keeps your schedules and what they have run. It also keeps you logged in across restarts. |
 
-No `/dev` access is needed. It runs as root inside the container, which btrfs requires.
-
-Start the container after the filesystems are mounted on the host. A mount added later
-is not visible to a container that is already running.<br><br>
+No `/dev` access is needed. It runs as root inside the container, which btrfs requires.<br><br>
 
 ### Scrub history
 
