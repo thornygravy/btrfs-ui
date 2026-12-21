@@ -47,9 +47,6 @@
 <br>
 This app bridges the gap between running a whole desktop gui and only using cli commands. It's about time btrfs had a dedicated lightweight container to manage your headless servers from a browser. <br><br>
 
-Obviously we're in the super early stages of this project and using Claude to help, but welcome to all help. If you have any idea, or experience a bug, please feel free to contribute.
-<br><br>
-
 ## Features
 
 - **Overview**: raw/allocated/used/free space, allocation by profile, per-device size and
