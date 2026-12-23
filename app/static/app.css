@@ -155,7 +155,7 @@ th.num, td.num { text-align: right; }
 td.actions { text-align: right; white-space: nowrap; }
 /* On narrow screens dates and row buttons may wrap so tables fit. */
 @media (max-width: 900px) { .nowrap, td.actions { white-space: normal; } }
-@media (max-width: 1300px) { td.actions { white-space: normal; } }
+@media (max-width: 1100px) { td.actions { white-space: normal; } }
 
 /* Phones: the logo and Sign out share the top row, the filesystem picker gets its own. */
 @media (max-width: 700px) {
