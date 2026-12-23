@@ -57,7 +57,7 @@ This app bridges the gap between running a whole desktop gui and only using cli 
   (with optional recompression), trim, and a list of background jobs with their output.
 - **Snapper**: list, create and delete snapshots, compare two snapshots, edit the
   timeline/number retention settings, run cleanup.
-- **Schedules**: take snapshots on a schedule and keep only the newest few, or run a
+- **Schedules**: take snapshots on a schedule, optionally keeping only the newest few, or run a
   scrub, balance or trim on a schedule. Needs the `/data` volume, see below.
 - **Notifications**: optionally send a webhook message (for example to Home Assistant)
   when a scrub finds errors or a scheduled snapshot, scrub, balance or trim fails. See below.
@@ -115,7 +115,7 @@ All through environment variables.
 | `BTRFS_UI_TRUSTED_PROXY` | – | The address of your reverse proxy (an IP or a range like `172.18.0.0/16`, several separated by commas). Without it the login limit sees everyone behind the proxy as one visitor. |
 | `BTRFS_UI_SECRET` | kept in `/data/secret` | Session signing key. If you leave it out, one is created and kept in `/data`, so logins survive restarts. Without a `/data` volume it is random on every start and a restart logs you out, so mount `/data` or set this. |
 | `BTRFS_UI_HOST` / `BTRFS_UI_PORT` | `0.0.0.0` / `8008` | Listen address inside the container. |
-| `BTRFS_UI_SNAPPER_ROOT` | – | Experimental, see above. |
+| `BTRFS_UI_SNAPPER_ROOT` | – | Experimental. Passed to snapper as `--root`. |
 | `BTRFS_UI_DATA_DIR` | `/data` | Where schedules and the session key are saved. |
 | `BTRFS_UI_WEBHOOK_URL` | – | Where to send a JSON message when a scrub finds errors or a schedule fails, for example a Home Assistant webhook. |
 | `BTRFS_UI_WEBHOOK_SCRUB_OK` | off | `1` = also send a message when a scrub finishes with no errors. |
@@ -176,9 +176,9 @@ snapshot of a subvolume, a scrub, a balance or a trim.
 </p>
 
 Snapshots are read-only and named `prefix-YYYY-MM-DD_HHMM` in `/snapshots` at the top-level 
-of the filesystem. Supports the option to limit the number of backups kept by day. Only
+of the filesystem. Supports the option to limit the number of backups kept. Only
 snapshots that are made through btrfs-ui are ever touched. 
-If a scrub is already running the schedule will execute the next scheduled run.
+If a scrub is already running, that run is skipped.
 
 A balance only rewrites chunks that are less full than the percentages you choose (the
 dialog starts at 10% for data and 5% for metadata), so it stays gentle. It is skipped if
