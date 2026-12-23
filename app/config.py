@@ -3,6 +3,7 @@ import os
 import secrets
 from urllib.parse import urlsplit
 
+from .proxy import parse_networks
 
 PLACEHOLDER_PASSWORDS = {"change-me", "changeme", "password"}
 
@@ -61,6 +62,13 @@ class Config:
 
         self.cookie_secure = _flag(e.get("BTRFS_UI_COOKIE_SECURE"))
 
+        # Reverse proxies whose X-Forwarded-For is believed (addresses or ranges, comma separated).
+        self.trusted_proxy = (e.get("BTRFS_UI_TRUSTED_PROXY") or "").strip()
+        try:
+            self.trusted_networks = parse_networks(self.trusted_proxy)
+        except ValueError:
+            self.trusted_networks = None   # validate() says what is wrong
+
         # View everything, change nothing.
         self.readonly = _flag(e.get("BTRFS_UI_READONLY"))
 
@@ -84,6 +92,9 @@ class Config:
         self.mountinfo = e.get("BTRFS_UI_MOUNTINFO", "/proc/self/mountinfo")
 
     def validate(self):
+        if self.trusted_networks is None:
+            raise SystemExit("BTRFS_UI_TRUSTED_PROXY must be IP addresses or ranges such as "
+                             "172.18.0.0/16, separated by commas.")
         if self.webhook_url:
             u = urlsplit(self.webhook_url)
             if u.scheme not in ("http", "https") or not u.hostname:

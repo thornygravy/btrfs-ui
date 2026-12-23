@@ -112,6 +112,7 @@ All through environment variables.
 | `BTRFS_UI_AUTH` | `on` | `off` disables the login (only if something in front already authenticates). |
 | `BTRFS_UI_READONLY` | off | `1` = view everything, change nothing. |
 | `BTRFS_UI_COOKIE_SECURE` | off | `1` when served over HTTPS. |
+| `BTRFS_UI_TRUSTED_PROXY` | – | The address of your reverse proxy (an IP or a range like `172.18.0.0/16`, several separated by commas). Without it the login limit sees everyone behind the proxy as one visitor. |
 | `BTRFS_UI_SECRET` | kept in `/data/secret` | Session signing key. If you leave it out, one is created and kept in `/data`, so logins survive restarts. Without a `/data` volume it is random on every start and a restart logs you out, so mount `/data` or set this. |
 | `BTRFS_UI_HOST` / `BTRFS_UI_PORT` | `0.0.0.0` / `8008` | Listen address inside the container. |
 | `BTRFS_UI_SNAPPER_ROOT` | – | Experimental, see above. |

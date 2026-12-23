@@ -21,7 +21,7 @@ def main():
     app.mqtt.start()
     logging.info("Listening on http://%s:%s", cfg.host, cfg.port)
     serve(app, host=cfg.host, port=cfg.port, threads=8,
-          ident="btrfs-ui", clear_untrusted_proxy_headers=True)
+          ident="btrfs-ui", clear_untrusted_proxy_headers=False)   # app.proxy decides what to believe
 
 
 if __name__ == "__main__":

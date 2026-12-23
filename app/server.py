@@ -9,13 +9,15 @@ from functools import wraps
 
 from flask import Flask, jsonify, request, send_from_directory, session
 
-from . import btrfs, clock, proc, snapper as snapper_mod
+from . import btrfs, clock, proc
+from . import snapper as snapper_mod
 from .config import Config
 from .fs import ApiError, Registry
-from .notify import Notifier, NotifyError
-from .schedules import Scheduler
 from .mqtt import MqttSettings, Publisher
+from .notify import Notifier, NotifyError
 from .prefs import Preferences
+from .proxy import TrustedProxy
+from .schedules import Scheduler
 from .stale import StaleCache
 
 log = logging.getLogger("btrfs-ui")
@@ -30,6 +32,7 @@ def create_app(cfg=None):
     cfg = cfg or Config()
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.secret_key = cfg.secret
+    app.wsgi_app = TrustedProxy(app.wsgi_app, cfg.trusted_networks or [])   # real visitor address behind a proxy
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
@@ -40,7 +43,7 @@ def create_app(cfg=None):
     overviews = StaleCache()   # Space, Allocation and Devices: slow while a scrub runs
     jobs = proc.JobManager()
     snap = snapper_mod.Snapper(cfg)
-    failures = {}  # client address -> recent failed login times
+    app.login_failures = failures = {}  # client address -> recent failed login times
     # Sessions carry a tag made from the password, so changing it signs everybody out.
     pw_tag = hmac.new(cfg.secret.encode(), (cfg.password or "").encode(), "sha256").hexdigest()[:16]
 
@@ -188,6 +191,8 @@ def create_app(cfg=None):
     def login():
         who = request.remote_addr or "?"
         now = time.time()
+        for old_who in [k for k, v in failures.items() if not any(now - t < 300 for t in v)]:
+            del failures[old_who]
         recent = [t for t in failures.get(who, []) if now - t < 300]
         if len(recent) >= 5:
             raise ApiError("Too many failed attempts, try again in a few minutes", 429)
