@@ -345,7 +345,8 @@ def test_snapper_root_option(runner, pool):
 
 def test_session_reports_tool_version_only_when_signed_in(runner, pool):
     c = make_client(pool, BTRFS_UI_AUTH="on", BTRFS_UI_PASSWORD="s3cret")
-    assert c.get("/api/session").get_json()["btrfsProgs"] is None
+    d = c.get("/api/session").get_json()
+    assert d["btrfsProgs"] is None and d["version"] is None
     c.post("/api/login", json={"password": "s3cret"}, headers=H)
     d = c.get("/api/session").get_json()
     assert d["btrfsProgs"] == "6.6.3" and d["version"]

@@ -175,8 +175,8 @@ def create_app(cfg=None):
             authenticated=authenticated,
             readonly=cfg.readonly,
             snapper=snap.shown,
-            version=VERSION,
             # server details are only for signed-in users
+            version=VERSION if authenticated else None,
             btrfsProgs=progs_version() if authenticated else None,
             timezone=clock.zone() if authenticated else None,
             schedules=app.scheduler.store.enabled if authenticated else None,
