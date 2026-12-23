@@ -4,6 +4,7 @@
 #   - pushing a tag like v1.1.0           ->  :1.1.0 and :1.1 (and :latest)
 #   - "Run workflow" button in Actions    ->  same as a push to the default branch
 #
+# The tests run first and nothing is published if they fail.
 # Nothing to configure: the repository name and the login token come from GitHub.
 name: Publish Docker image
 
@@ -14,7 +15,28 @@ on:
   workflow_dispatch:
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      # The tests that need a real btrfs filesystem skip themselves on a runner without root.
+      - name: Run the tests
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest -q tests
+
   build-and-push:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read     # read the code

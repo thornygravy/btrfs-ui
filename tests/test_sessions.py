@@ -70,7 +70,7 @@ def test_every_request_moves_the_expiry_forward(pool):
     login(c)
     with c.session_transaction() as s:
         s["exp"] = time.time() + 10
-    assert c.get("/api/filesystems").status_code == 200
+    assert c.get("/api/jobs").status_code == 200
     assert state(c)["exp"] > time.time() + 12 * 3600 - 60
 
 
